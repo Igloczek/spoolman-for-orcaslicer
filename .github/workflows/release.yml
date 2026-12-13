@@ -20,8 +20,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    outputs:
-      released: ${{ steps.existing.outputs.released }}
     steps:
       # Runs before any repository code: what is a pre-release and which issue it is for come from the
       # tag name only, so an alpha's code can't publish itself as a normal (Latest) release.
@@ -114,14 +112,15 @@ jobs:
     permissions:
       contents: write
     steps:
-      # The build job ran branch code with root on its runner, so nothing it reports decides what is a
-      # pre-release: this job reads the tag name (or the published release) itself.
+      # The build job ran branch code with root on its runner, so this job uses nothing it reports but
+      # the artifact: it reads the tag name, or the release already published, itself.
       - name: Pre-release?
         id: kind
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           if gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "released=true" >> "$GITHUB_OUTPUT"
             gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --json isPrerelease --jq '"prerelease=\(.isPrerelease)"' >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -136,12 +135,12 @@ jobs:
             exit 1
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: needs.build.outputs.released != 'true'
+        if: steps.kind.outputs.released != 'true'
         with:
           name: release
           path: release
       - name: Publish
-        if: needs.build.outputs.released != 'true'
+        if: steps.kind.outputs.released != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           PRERELEASE: ${{ steps.kind.outputs.prerelease }}
