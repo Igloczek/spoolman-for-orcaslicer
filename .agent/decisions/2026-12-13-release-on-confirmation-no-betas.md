@@ -1,5 +1,7 @@
 # Stable release as soon as a fix is confirmed; no weekly releases, no betas; the star ask ends the thread
 
+> **Superseded by the shared playbook (2026-12-13, `2026-12-13-adopt-oss-autopilot-playbook.md`).** The rules for releases and the final comment (`.agent/oss/topics/releases.md`, `final-comment.md`); scheduled tasks are now the playbook's programs (`.agent/oss/programs/`) are in `.agent/oss/`, which wins where this note differs. Kept for the history and reasons.
+
 **Decision (maintainer, 2026-12-13):** replaces the Wednesday weekly release and the beta previews.
 
 - **Release on confirmation.** A stable release ships right after a fix is confirmed working: the reporter confirmed it on its alpha, or, on the fast path, our test reproducing the reporter's case passes. The PR merges and the release is cut at once. There are no scheduled releases.

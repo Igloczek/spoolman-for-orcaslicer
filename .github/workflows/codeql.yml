@@ -24,6 +24,10 @@ jobs:
         with:
           build-mode: none
           languages: python
+          # The vendored OSS autopilot playbook is analysed upstream, in Igloczek/oss-autopilot.
+          config: |
+            paths-ignore:
+              - .agent/oss
 
       - name: Analyze
         uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4

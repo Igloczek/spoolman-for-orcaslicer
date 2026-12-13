@@ -1,0 +1,52 @@
+{
+  "$schema": "oss/oss.schema.json",
+  "schemaVersion": 1,
+  "repo": "Igloczek/spoolman-for-orcaslicer",
+  "defaultBranch": "main",
+  "channel": "py-asset",
+  "package": "spoolman_for_orcaslicer.py",
+  "tagPrefix": "v",
+  "maintainer": "Igloczek",
+  "verify": "scripts/verify",
+  "guard": "python3 scripts/guard.py",
+  "release": {
+    "command": "A `Release X.Y.Z` PR (version in pyproject.toml, CHANGELOG.md section); after it merges `git tag vX.Y.Z <merge sha> && git push origin vX.Y.Z`",
+    "doc": "CONTRIBUTING.md#releasing"
+  },
+  "alpha": {
+    "command": "On the unmerged fix branch's exact head, clean tree: `scripts/release-check vX.Y.Z-alpha.N.n`, then `git tag vX.Y.Z-alpha.N.n <sha> && git push origin vX.Y.Z-alpha.N.n`"
+  },
+  "prune": "python3 scripts/prune.py",
+  "maintenance": "weekly",
+  "docs": {
+    "triage": ".github/triage.md",
+    "security": "SECURITY.md"
+  },
+  "upstream": [
+    {
+      "name": "OrcaSlicer/OrcaSlicer",
+      "source": "github",
+      "nightlies": true,
+      "watch": "The plugin API (`orca` module, plugin loading, the Pages and slicing-pipeline capabilities), user preset files and Orca cloud sync, the G-code footer and config block the booking reads (`; filament used [g]`, `; filament_ids`). A 2.6 stable release starts the road to 1.0.0: tell the maintainer."
+    },
+    {
+      "name": "Donkie/Spoolman",
+      "source": "github",
+      "advisories": true,
+      "watch": "The REST API the plugin uses: spools, filaments and their `extra` fields (PATCH replace vs merge), extra field definitions, `PUT /spool/{id}/use`. A new release: record it with `python3 dev/record_spoolman.py latest`."
+    }
+  ],
+  "faq": {
+    "update": "1. Download [`{package}`](https://github.com/{repo}/releases/latest/download/{package}) from the [latest release](https://github.com/{repo}/releases/latest).\n2. In OrcaSlicer, open **Plugins** and install the downloaded file, replacing the plugin you have. It must be named exactly `{package}`: if your browser saved `spoolman_for_orcaslicer (1).py`, rename it first, or it installs as a second plugin.\n3. Restart OrcaSlicer if it asks, then run **Sync Spoolman** (Speed Dial, **Space**).\n\nYour settings, your presets and what was already booked to your spools stay.",
+    "testBuild": "A test build is installed exactly like an [update](#how-to-update), from its own pre-release page instead of the latest release: download `{package}` from the test build's page linked in the issue (`https://github.com/{repo}/releases/tag/vX.Y.Z-alpha.N.n`; only that file, the other assets are source archives), install it in OrcaSlicer's **Plugins** window replacing the plugin you have, keep the exact file name, restart if asked and run **Sync Spoolman**. Then try what failed before and reply in the issue. OrcaSlicer's **Plugins** window shows the version you run.",
+    "rollback": "Install the version you want the same way as an [update](#how-to-update): to go back to the latest stable release, download [`{package}`](https://github.com/{repo}/releases/latest/download/{package}); for an older one, download `{package}` from its page in the [releases](https://github.com/{repo}/releases). Your settings and presets stay. A test build's comment in the issue says if going back needs anything else.",
+    "diagnostics": "- Your OrcaSlicer version (Help → About; for a nightly, its build date), the plugin's version (OrcaSlicer's **Plugins** window, or the `# version = \"...\"` line at the top of the file), your Spoolman version (open `/api/v1/info` on your Spoolman address) and your OS.\n- The plugin's settings: one preset per spool or per filament, the booking mode (printer measures it / slicer's estimate / don't book), and the active-spool command if you changed it. Not your Spoolman address: \"reachable at a local IP\" is enough.\n- For a booking problem: your printer's firmware (Klipper/Moonraker or other), how the print was sent (Upload, Print, export to a file), and these lines from the end of the G-code, not the whole file: `; filament used [g] = ...` and `; filament_ids = ...`.\n- The plugin's lines from OrcaSlicer's log (Help → Show Configuration Folder → `log`; they start with `[Spoolman for OrcaSlicer]`), with addresses, user names and passwords removed.\n- The exact message the plugin showed, and the spools that show the problem (vendor, material, name; no prices).",
+    "extra": [
+      {
+        "id": "prints-are-not-booked",
+        "question": "My prints are not booked to my spools",
+        "answer": "Check the print settings: **Others > Slicing Pipeline Plugin** must be **Set active Spoolman spool**, and **Spoolman Settings** must not be set to **Don't book**. **Printer measures it** needs Klipper with Moonraker's Spoolman support and the `SET_ACTIVE_SPOOL` macro ([README](https://github.com/{repo}#booking-prints-to-spools)); any other printer uses **Slicer's estimate**, which books when you export or send the G-code. Only filaments picked from the plugin's presets are booked, and the same G-code is booked once."
+      }
+    ]
+  }
+}
