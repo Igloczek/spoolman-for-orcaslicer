@@ -22,9 +22,11 @@ jobs:
       contents: read
     outputs:
       released: ${{ steps.existing.outputs.released }}
-      prerelease: ${{ steps.existing.outputs.prerelease || steps.release.outputs.prerelease }}
+      prerelease: ${{ steps.existing.outputs.prerelease }}
     steps:
-      - name: Already released?
+      # Runs before any repository code: what is a pre-release and which issue it is for come from the
+      # tag name only, so an alpha's code can't publish itself as a normal (Latest) release.
+      - name: Already released? Pre-release?
         id: existing
         env:
           GH_TOKEN: ${{ github.token }}
@@ -33,7 +35,13 @@ jobs:
             echo "::notice::$GITHUB_REF_NAME is already released: only its asset and Latest are checked"
             echo "released=true" >> "$GITHUB_OUTPUT"
             gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --json isPrerelease --jq '"prerelease=\(.isPrerelease)"' >> "$GITHUB_OUTPUT"
+            exit 0
           fi
+          case "$GITHUB_REF_NAME" in
+            *-alpha.* | *-beta.*) echo "prerelease=true" ;;
+            *) echo "prerelease=false" ;;
+          esac >> "$GITHUB_OUTPUT"
+          echo "issue=$(printf '%s' "$GITHUB_REF_NAME" | sed -n 's/^v[0-9.]*-alpha\.\([0-9]*\)\.[0-9]*$/\1/p')" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: steps.existing.outputs.released != 'true'
         with:
@@ -49,11 +57,23 @@ jobs:
         id: release
         if: steps.existing.outputs.released != 'true'
         run: python3 scripts/release.py "$GITHUB_REF_NAME" notes.md
+      - name: Check the script agrees with the tag
+        if: steps.existing.outputs.released != 'true'
+        env:
+          SCRIPT_PRERELEASE: ${{ steps.release.outputs.prerelease }}
+          TAG_PRERELEASE: ${{ steps.existing.outputs.prerelease }}
+          SCRIPT_ISSUE: ${{ steps.release.outputs.issue }}
+          TAG_ISSUE: ${{ steps.existing.outputs.issue }}
+        run: |
+          if [ "$SCRIPT_PRERELEASE" != "$TAG_PRERELEASE" ] || [ "$SCRIPT_ISSUE" != "$TAG_ISSUE" ]; then
+            echo "::error::scripts/release.py and the tag name disagree on pre-release or issue"
+            exit 1
+          fi
       - name: Check the issue an alpha is for
-        if: steps.existing.outputs.released != 'true' && steps.release.outputs.issue != ''
+        if: steps.existing.outputs.released != 'true' && steps.existing.outputs.issue != ''
         env:
           GH_TOKEN: ${{ github.token }}
-          ISSUE: ${{ steps.release.outputs.issue }}
+          ISSUE: ${{ steps.existing.outputs.issue }}
         run: |
           state=$(gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" --jq .state)
           if [ "$state" != open ]; then
