@@ -14,6 +14,8 @@ name = "Spoolman for OrcaSlicer"
 line-length = 120
 target-version = "py310"
 src = ["src"]
+# The vendored OSS autopilot playbook and the FAQ it renders are never linted or reformatted here.
+extend-exclude = [".agent/oss", "docs/FAQ.md"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "PL", "N"]

@@ -1,5 +1,7 @@
 # User-reported fixes: fast path when we can prove it, alpha only when we can't
 
+> **Superseded by the shared playbook (2026-12-13, `2026-12-13-adopt-oss-autopilot-playbook.md`).** The rules for reported fixes (`.agent/oss/topics/reported-fixes.md`, `standing-rules.md` rule 4); comments now go only through the issue workflow and its gate (`.agent/oss/topics/issue-ledger.md`) are in `.agent/oss/`, which wins where this note differs. Kept for the history and reasons.
+
 **Decision (maintainer, 2026-12-13):** narrows `2026-12-13-alpha-before-merge-for-user-reported-fixes.md`. Hotfixes keep the fast path, but nothing is released until we are sure the fix solves the reported problem. A user-reported fix takes one of two paths:
 
 - **Fast path (testable by us):** a red-first test built from the reporter's own data (their G-code footer lines, Spoolman response, steps) reproduces their failure, fails on `main` and passes with the fix, or we reproduce and verify it on a setup we actually have that matches theirs. A test of our guess at their setup does not count. The PR merges once reviewed and green and ships at once as a patch release, no alpha. The "Fixed in X.Y.Z" comment names the test and asks the reporter to confirm; the issue stays open with `awaiting-confirmation`.
