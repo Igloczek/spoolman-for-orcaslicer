@@ -2,10 +2,11 @@ name: Release
 
 # Push a tag to publish a GitHub Release with the built plugin attached (AGENTS.md, "Releases"):
 # - vX.Y.Z on main: matches pyproject.toml, notes from its CHANGELOG.md section, marked Latest.
-# - vX.Y.Z-alpha.<issue>.<n> (a fix's branch) and vX.Y.Z-beta.<n> (main): pre-releases, never Latest,
-#   built with the tag's version (pyproject.toml is not changed for them), generated notes.
+# - vX.Y.Z-alpha.<issue>.<n> (a fix's unmerged branch): a pre-release, never Latest, built with the
+#   tag's version (pyproject.toml is not changed for it), generated notes.
+# There are no betas: main is only ever released as stable, and any other tag stops the run.
 # scripts/release.py checks the tag and writes the notes; scripts/release-check runs the same checks
-# locally before the tag is pushed. Obsolete alphas and betas are deleted by scripts/prune.py, which
+# locally before the tag is pushed. Obsolete alphas (and leftover betas) are deleted by scripts/prune.py, which
 # agents run (never this workflow: the job that can write runs no repository code).
 #
 # An alpha runs an unmerged branch's code (scripts/verify), so the job that runs repository code can
@@ -18,7 +19,7 @@ permissions: {}
 
 jobs:
   build:
-    # scripts/prune.py deletes obsolete alpha and beta tags: a deleted tag is no release to build.
+    # scripts/prune.py deletes obsolete pre-release tags: a deleted tag is no release to build.
     if: github.event.deleted != true
     runs-on: ubuntu-latest
     permissions:
@@ -42,11 +43,11 @@ jobs:
           tag="$GITHUB_REF_NAME"
           if printf '%s' "$tag" | grep -Eqx 'v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'; then
             echo "prerelease=false" >> "$GITHUB_OUTPUT"
-          elif printf '%s' "$tag" | grep -Eqx 'v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-(alpha\.[1-9][0-9]*\.[1-9][0-9]*|beta\.[1-9][0-9]*)'; then
+          elif printf '%s' "$tag" | grep -Eqx 'v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-alpha\.[1-9][0-9]*\.[1-9][0-9]*'; then
             echo "prerelease=true" >> "$GITHUB_OUTPUT"
             echo "issue=$(printf '%s' "$tag" | sed -n 's/^v[0-9.]*-alpha\.\([0-9]*\)\.[0-9]*$/\1/p')" >> "$GITHUB_OUTPUT"
           else
-            echo "::error::$tag is not vX.Y.Z, vX.Y.Z-alpha.<issue>.<n> or vX.Y.Z-beta.<n>"
+            echo "::error::$tag is not vX.Y.Z or vX.Y.Z-alpha.<issue>.<n>"
             exit 1
           fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -137,11 +138,11 @@ jobs:
           tag="$GITHUB_REF_NAME"
           if printf '%s' "$tag" | grep -Eqx 'v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'; then
             echo "prerelease=false" >> "$GITHUB_OUTPUT"
-          elif printf '%s' "$tag" | grep -Eqx 'v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-(alpha\.[1-9][0-9]*\.[1-9][0-9]*|beta\.[1-9][0-9]*)'; then
+          elif printf '%s' "$tag" | grep -Eqx 'v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-alpha\.[1-9][0-9]*\.[1-9][0-9]*'; then
             echo "prerelease=true" >> "$GITHUB_OUTPUT"
             echo "issue=$(printf '%s' "$tag" | sed -n 's/^v[0-9.]*-alpha\.\([0-9]*\)\.[0-9]*$/\1/p')" >> "$GITHUB_OUTPUT"
           else
-            echo "::error::$tag is not vX.Y.Z, vX.Y.Z-alpha.<issue>.<n> or vX.Y.Z-beta.<n>"
+            echo "::error::$tag is not vX.Y.Z or vX.Y.Z-alpha.<issue>.<n>"
             exit 1
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

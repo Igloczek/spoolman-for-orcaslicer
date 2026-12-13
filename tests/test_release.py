@@ -93,7 +93,7 @@ class AlphaTag(unittest.TestCase):
             plan("v0.2.2-alpha.60.1", with_(BRANCH, has_latest=False))
 
     def test_is_never_built_from_main(self):
-        with self.assertRaisesRegex(release.ReleaseError, "beta"):
+        with self.assertRaisesRegex(release.ReleaseError, "unmerged branch"):
             plan("v0.2.2-alpha.60.1", with_(BRANCH, on_main=True))
 
     def test_counts_the_issue_builds_on_without_gaps_or_repeats(self):
@@ -138,30 +138,19 @@ class AlphaTag(unittest.TestCase):
 
 
 class BetaTag(unittest.TestCase):
-    def test_is_a_prerelease_from_main_that_leaves_the_stable_release_latest(self):
-        out = plan("v0.2.2-beta.1", MAIN)
-        self.assertEqual(out.version, "0.2.2-beta.1")
-        self.assertTrue(out.prerelease)
-        self.assertIn("v0.2.1...v0.2.2-beta.1", out.notes)
+    """main is only ever released as stable: no beta previews."""
 
-    def test_is_never_built_from_a_branch(self):
-        with self.assertRaisesRegex(release.ReleaseError, "main"):
-            plan("v0.2.2-beta.1", BRANCH)
+    def test_is_refused_on_main_and_on_a_branch(self):
+        for tag in ("v0.2.2-beta.1", "v0.3.0-beta.1", "v0.2.2-beta.2"):
+            for facts in (MAIN, BRANCH):
+                with (
+                    self.subTest(tag, on_main=facts.on_main),
+                    self.assertRaisesRegex(release.ReleaseError, "not vX.Y.Z"),
+                ):
+                    plan(tag, facts)
 
-    def test_counts_the_betas_of_a_version_on(self):
-        self.assertEqual(plan("v0.2.2-beta.3", with_(MAIN, builds=(1, 2))).version, "0.2.2-beta.3")
-        with self.assertRaisesRegex(release.ReleaseError, "next beta of 0.2.2 is number 3"):
-            plan("v0.2.2-beta.2", with_(MAIN, builds=(1, 2)))
-
-    def test_of_a_released_version_is_refused_so_a_pruned_beta_number_never_returns(self):
-        # Betas of 0.2.1 are pruned once v0.2.1 is out; after that no beta of 0.2.1 can be cut again.
-        with self.assertRaisesRegex(release.ReleaseError, "next patch or minor"):
-            plan("v0.2.1-beta.1", MAIN)
-
-    def test_is_for_the_next_patch_or_minor_only(self):
-        for tag in ("v0.2.1-beta.1", "v1.0.0-beta.1"):
-            with self.subTest(tag), self.assertRaisesRegex(release.ReleaseError, "next patch or minor"):
-                plan(tag, MAIN)
+    def test_is_no_release_tag(self):
+        self.assertIsNone(release.TAG.fullmatch("v0.2.2-beta.1"))
 
 
 class OtherTags(unittest.TestCase):
@@ -223,7 +212,7 @@ class RepoFacts(unittest.TestCase):
         commit("scripts/release.py")
         run(repo, "git", "checkout", "-q", "main")
         commit("scripts/verify")  # main's tooling moves on after "fix" branched
-        run(repo, "git", *env, "tag", "v0.2.2-beta.1")
+        run(repo, "git", *env, "tag", "v0.2.2-beta.1")  # a leftover from when main had betas
         run(repo, "git", "checkout", "-qb", "fix-rebased")
         commit("src/fix2.py")
         run(repo, "git", "update-ref", "refs/remotes/origin/main", "main")
@@ -257,7 +246,7 @@ class RepoFacts(unittest.TestCase):
         self.assertEqual(facts.named, (3,))
         # A deleted tag re-pushed from a stale clone: its own number counts once the thread names it.
         self.assertEqual(release.repo_facts("v0.2.2-alpha.60.3", self.repo, thread=thread).named, (3,))
-        self.assertEqual(self.facts("main", "v0.2.2-beta.2", "alpha.60.3").named, ())
+        self.assertEqual(self.facts("main", "v0.2.2", "alpha.60.3").named, ())
 
     def test_the_thread_text_is_the_marked_comments_of_people_with_write_access(self):
         # Anyone else could make the numbers skip ahead by naming alpha.60.999.
@@ -296,10 +285,10 @@ class RepoFacts(unittest.TestCase):
         self.assertFalse(self.facts("old-fix", "v0.2.2-alpha.62.1").has_latest)
 
     def test_main(self):
-        facts = self.facts("main", "v0.2.2-beta.2")
+        facts = self.facts("main", "v0.2.2")
         self.assertTrue(facts.on_main)
         self.assertTrue(facts.has_latest)
-        self.assertEqual(facts.builds, (1,))
+        self.assertEqual(facts.builds, ())  # a leftover beta tag is no build of a stable release
         self.assertEqual(facts.tooling, ())
 
     def test_fails_closed_without_origin_main(self):
@@ -317,11 +306,19 @@ class Workflow(unittest.TestCase):
     text = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
 
     def test_a_deleted_tag_starts_no_build_or_publish(self):
-        # scripts/prune.py deletes alpha and beta tags; a push event for that must not run red.
+        # scripts/prune.py deletes alpha and leftover beta tags; a push event for that must not run red.
         for job in ("build", "publish"):
             block = self.text.split(f"\n  {job}:\n", 1)[1].split("\n  publish:\n", 1)[0]
             with self.subTest(job):
                 self.assertIn("if: github.event.deleted != true", block.split("steps:", 1)[0])
+
+    def test_both_jobs_read_a_tag_as_stable_or_alpha_only(self):
+        # Each job decides from the tag name alone what is a pre-release: a beta tag must stop both.
+        for job in ("build", "publish"):
+            block = self.text.split(f"\n  {job}:\n", 1)[1].split("\n  publish:\n", 1)[0]
+            with self.subTest(job):
+                self.assertIn("alpha", block)
+                self.assertNotIn("beta", block)
 
     def test_the_build_job_can_read_the_alphas_thread_and_nothing_more(self):
         block = self.text.split("\n  build:\n", 1)[1].split("steps:", 1)[0]
@@ -342,7 +339,7 @@ class BuiltVersion(unittest.TestCase):
         self.assertIn('# version = "0.2.2-alpha.60.1"\n', text)
 
     def test_build_refuses_a_version_that_is_not_a_release(self):
-        for version in ('1" evil', "0.2.2-alpha.60", "0.2.2-beta.1.2", "01.2.3", "0.2.2-alpha.0.1"):
+        for version in ('1" evil', "0.2.2-alpha.60", "0.2.2-beta.1", "0.2.2-beta.1.2", "01.2.3", "0.2.2-alpha.0.1"):
             with (
                 self.subTest(version),
                 tempfile.TemporaryDirectory() as tmp,

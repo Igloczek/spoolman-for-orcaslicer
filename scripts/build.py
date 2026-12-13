@@ -9,7 +9,7 @@ never refreshes an unpacked wheel. So the package in src/ is bundled into one fi
 - standard library imports hoisted to the top, once;
 - asset("<file>") calls replaced by the file's text;
 - the header built from pyproject.toml, with the version from $SPOOLMAN_PLUGIN_VERSION when it is
-  set: the release workflow sets it to the tag's version, so an alpha or beta gets its own version
+  set: the release workflow sets it to the tag's version, so an alpha gets its own version
   without a commit that changes pyproject.toml.
 
 Usage: python3 scripts/build.py [output path]
@@ -28,8 +28,8 @@ PACKAGE = ROOT / "src" / "spoolman_for_orcaslicer"
 OUTPUT = ROOT / "dist" / "spoolman_for_orcaslicer.py"
 SKIP = {"__init__", "assets"}  # the docstring becomes the file's; assets are inlined
 ASSET_CALL = re.compile(r'\basset\("([^"]+)"\)')
-# X.Y.Z, X.Y.Z-alpha.<issue>.<n> or X.Y.Z-beta.<n> (scripts/release.py checks the tag the same way)
-VERSION = re.compile(r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-alpha\.[1-9]\d*\.[1-9]\d*|-beta\.[1-9]\d*)?")
+# X.Y.Z or X.Y.Z-alpha.<issue>.<n> (scripts/release.py checks the tag the same way)
+VERSION = re.compile(r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-alpha\.[1-9]\d*\.[1-9]\d*)?")
 
 
 class BuildError(Exception):
@@ -52,7 +52,7 @@ def project_metadata(pyproject: Path) -> dict[str, str]:
         raise BuildError("pyproject.toml has no authors = [{ name = ... }]")
     version = os.environ.get("SPOOLMAN_PLUGIN_VERSION") or value("project", "version")
     if not VERSION.fullmatch(version):
-        raise BuildError(f"version {version!r} is not X.Y.Z, X.Y.Z-alpha.<issue>.<n> or X.Y.Z-beta.<n>")
+        raise BuildError(f"version {version!r} is not X.Y.Z or X.Y.Z-alpha.<issue>.<n>")
     return {
         "name": value("tool.orcaslicer.plugin", "name"),
         "version": version,
