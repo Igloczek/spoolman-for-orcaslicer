@@ -8,4 +8,4 @@ Checked 2026-12-13 against OrcaSlicer `main` (44305b1) and `v2.5.3`, `src/slic3r
 - The only Semver comparison (`Semver::parse` in `is_cloud_version_newer`, `PluginManager.cpp`) drives the "update available" badge of plugins from Orca's cloud catalog. This plugin is installed from a local file and isn't in that catalog. Should it ever be, semver orders `0.3.0-alpha.60.1` before `0.3.0`, so a stable release would show as an update to its alphas.
 - The plugin's own code never reads its version.
 
-So a pre-release version in the header is safe to ship; `scripts/build.py` still only accepts `X.Y.Z`, `X.Y.Z-alpha.<issue>.<n>` or `X.Y.Z-beta.<n>`.
+So a pre-release version in the header is safe to ship; `scripts/build.py` still only accepts `X.Y.Z`, `X.Y.Z-alpha.<issue>.<n>` or `X.Y.Z-beta.<n>`, with the same grammar as `scripts/release.py` (no leading zeros, build numbers from 1).

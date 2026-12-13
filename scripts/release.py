@@ -4,17 +4,16 @@
   and after every earlier release, and the notes are its CHANGELOG.md section.
 - vX.Y.Z-alpha.<issue>.<n>: a test build for one reported issue, from the fix's unmerged branch.
   <n> counts that issue's alphas from 1 and never restarts.
-- vX.Y.Z-beta.<n>: a preview of main.
+- vX.Y.Z-beta.<n>: a preview of main. <n> counts the betas of X.Y.Z from 1.
 
 For an alpha or beta, X.Y.Z is the next patch or minor after the latest release, whose tag must be
 in the tagged commit's history, and the notes are generated. No file changes for them: the build
 takes the version from the tag (SPOOLMAN_PLUGIN_VERSION), so nothing has to be undone on merge.
-An alpha's branch may not change the release tooling (.github/workflows/, scripts/, pyproject.toml): the
-workflow runs from the tagged commit, and only main's tooling decides what becomes Latest.
+An alpha's release tooling (TOOLING) must be identical to main's: the workflow runs from the tagged
+commit, and only main's tooling may decide what is published and what becomes Latest.
 
 Usage: python3 scripts/release.py <tag> <notes file>
-Writes version=, prerelease=, issue= and latest= (the tag GitHub must show as Latest afterwards) to
-$GITHUB_OUTPUT when it is set, and prints them otherwise.
+Writes version=, prerelease= and issue= to $GITHUB_OUTPUT when it is set, and prints them otherwise.
 """
 
 from __future__ import annotations
@@ -37,7 +36,7 @@ TAG = re.compile(
     rf"(?:-alpha\.(?P<issue>{POS})\.(?P<build>{POS})|-beta\.(?P<beta>{POS}))?"
 )
 STABLE = re.compile(rf"v({NUM}\.{NUM}\.{NUM})")
-TOOLING = (".github/workflows/", "scripts/", "pyproject.toml")
+TOOLING = (".github", "scripts/release.py", "scripts/release-check", "scripts/verify")
 
 
 class ReleaseError(Exception):
@@ -51,8 +50,8 @@ class Facts:
     on_main: bool  # HEAD is in origin/main's history
     releases: tuple[str, ...]  # versions of the stable tags, this one excluded
     has_latest: bool  # the newest of them is in HEAD's history
-    alphas: tuple[int, ...] = ()  # <n> of this issue's other alpha tags
-    changed: tuple[str, ...] = field(default=())  # files HEAD's branch changes against main
+    builds: tuple[int, ...] = ()  # <n> of the other alphas for this issue, or betas of this X.Y.Z
+    tooling: tuple[str, ...] = field(default=())  # TOOLING files that differ from main's tip
 
 
 @dataclass(frozen=True)
@@ -61,7 +60,6 @@ class Release:
     prerelease: bool
     notes: str
     issue: str
-    latest: str  # the tag GitHub must show as Latest once this is published
 
 
 def numbers(version: str) -> tuple[int, ...]:
@@ -91,7 +89,7 @@ def plan(tag: str, project: str, changelog: str, facts: Facts) -> Release:
         notes = changelog_section(changelog, base)
         if not notes:
             raise ReleaseError(f"CHANGELOG.md has no section for {base}")
-        return Release(version, False, notes + "\n", "", tag)
+        return Release(version, False, notes + "\n", "")
 
     if not latest:
         raise ReleaseError("there is no release yet to build an alpha or beta on")
@@ -109,6 +107,12 @@ def plan(tag: str, project: str, changelog: str, facts: Facts) -> Release:
         "The next release that includes this change replaces this build too.\n"
     )
 
+    build = int(match["build"] or match["beta"])
+    expected = max(facts.builds, default=0) + 1
+    if build != expected:
+        kind = f"alpha for #{match['issue']}" if match["issue"] else f"beta of {base}"
+        raise ReleaseError(f"{tag}: the next {kind} is number {expected}")
+
     if match["beta"]:
         if not facts.on_main:
             raise ReleaseError(f"{tag} is not on main: a beta is built from main only")
@@ -117,18 +121,15 @@ def plan(tag: str, project: str, changelog: str, facts: Facts) -> Release:
             + install
             + f"\n**Changes since v{latest}:** {REPO}/compare/v{latest}...{tag}\n"
         )
-        return Release(version, True, notes, "", f"v{latest}")
+        return Release(version, True, notes, "")
 
-    issue, build = match["issue"], int(match["build"])
+    issue = match["issue"]
     if facts.on_main:
         raise ReleaseError(f"{tag} is on main: an alpha is built from the fix's unmerged branch; main gets a beta")
-    expected = max(facts.alphas, default=0) + 1
-    if build != expected:
-        raise ReleaseError(f"{tag}: the next alpha for #{issue} is .{issue}.{expected}")
-    tooling = sorted(path for path in facts.changed if path.startswith(TOOLING))
-    if tooling:
+    if facts.tooling:
         raise ReleaseError(
-            f"{tag}: the branch changes release tooling ({', '.join(tooling)}); merge that to main first"
+            f"{tag}: release tooling differs from main ({', '.join(facts.tooling)}); "
+            "bring the branch up to date with main, and merge tooling changes to main first"
         )
     notes = (
         f"A test build for #{issue}, not a release: it should fix the problem there, "
@@ -136,7 +137,7 @@ def plan(tag: str, project: str, changelog: str, facts: Facts) -> Release:
         + install
         + f"\n**Please report back on #{issue}** whether it works for you. The fix is released once it does.\n"
     )
-    return Release(version, True, notes, issue, f"v{latest}")
+    return Release(version, True, notes, issue)
 
 
 def git(cwd: Path, *args: str) -> subprocess.CompletedProcess:
@@ -145,20 +146,38 @@ def git(cwd: Path, *args: str) -> subprocess.CompletedProcess:
 
 def repo_facts(tag: str, cwd: Path = ROOT) -> Facts:
     """Facts about HEAD, which is the tagged commit in the workflow and the commit to tag in release-check."""
-    tags = git(cwd, "tag", "--list", "v*").stdout.split()
+    if git(cwd, "rev-parse", "--verify", "--quiet", "origin/main^{commit}").returncode != 0:
+        raise ReleaseError("origin/main is missing: fetch it (git fetch origin main)")
+    listed = git(cwd, "tag", "--list", "v*")
+    if listed.returncode != 0:
+        raise ReleaseError(f"git tag failed: {listed.stderr.strip()}")
+    tags = listed.stdout.split()
     releases = tuple(m.group(1) for t in tags if t != tag and (m := STABLE.fullmatch(t)))
     latest = max(releases, key=numbers, default=None)
-    alphas: tuple[int, ...] = ()
-    if (match := TAG.fullmatch(tag)) and match["issue"]:
-        prefix = re.compile(rf"v{NUM}\.{NUM}\.{NUM}-alpha\.{match['issue']}\.({POS})")
-        alphas = tuple(int(m.group(1)) for t in tags if t != tag and (m := prefix.fullmatch(t)))
+    builds: tuple[int, ...] = ()
+    if match := TAG.fullmatch(tag):
+        if match["issue"]:
+            same = re.compile(rf"v{NUM}\.{NUM}\.{NUM}-alpha\.{match['issue']}\.({POS})")
+        else:
+            same = re.compile(rf"v{re.escape(match['base'])}-beta\.({POS})")
+        builds = tuple(int(m.group(1)) for t in tags if t != tag and (m := same.fullmatch(t)))
+    tooling = git(cwd, "diff", "--name-only", "origin/main", "HEAD", "--", *TOOLING)
+    if tooling.returncode != 0:
+        raise ReleaseError(f"git diff failed: {tooling.stderr.strip()}")
     return Facts(
-        on_main=git(cwd, "merge-base", "--is-ancestor", "HEAD", "origin/main").returncode == 0,
+        on_main=is_ancestor(cwd, "HEAD", "origin/main"),
         releases=releases,
-        has_latest=bool(latest) and git(cwd, "merge-base", "--is-ancestor", f"v{latest}", "HEAD").returncode == 0,
-        alphas=alphas,
-        changed=tuple(git(cwd, "diff", "--name-only", "origin/main...HEAD").stdout.split()),
+        has_latest=bool(latest) and is_ancestor(cwd, f"v{latest}", "HEAD"),
+        builds=builds,
+        tooling=tuple(tooling.stdout.split()),
     )
+
+
+def is_ancestor(cwd: Path, ancestor: str, commit: str) -> bool:
+    done = git(cwd, "merge-base", "--is-ancestor", ancestor, commit)
+    if done.returncode not in (0, 1):
+        raise ReleaseError(f"git merge-base failed: {done.stderr.strip()}")
+    return done.returncode == 0
 
 
 def main(argv: list[str]) -> int:
@@ -176,7 +195,7 @@ def main(argv: list[str]) -> int:
         print(f"::error::{exc}")
         return 1
     notes_path.write_text(out.notes, encoding="utf-8")
-    lines = f"version={out.version}\nprerelease={str(out.prerelease).lower()}\nissue={out.issue}\nlatest={out.latest}\n"
+    lines = f"version={out.version}\nprerelease={str(out.prerelease).lower()}\nissue={out.issue}\n"
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as outputs:
             outputs.write(lines)

@@ -19,16 +19,28 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0 # scripts/release.py checks whether the tagged commit is on main
+          fetch-depth: 0 # scripts/release.py needs origin/main and every tag
+          persist-credentials: false # an alpha runs a branch's code in scripts/verify: keep the token out of reach
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Already released?
+        id: existing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::notice::$GITHUB_REF_NAME is already released: only its asset and Latest are checked"
+            echo "released=true" >> "$GITHUB_OUTPUT"
+            gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --json isPrerelease --jq '"prerelease=\(.isPrerelease)"' >> "$GITHUB_OUTPUT"
+          fi
       - name: Check tag and write notes
         id: release
+        if: steps.existing.outputs.released != 'true'
         run: python3 scripts/release.py "$GITHUB_REF_NAME" notes.md
       - name: Check the issue an alpha is for
-        if: steps.release.outputs.issue != ''
+        if: steps.existing.outputs.released != 'true' && steps.release.outputs.issue != ''
         env:
           GH_TOKEN: ${{ github.token }}
           ISSUE: ${{ steps.release.outputs.issue }}
@@ -39,10 +51,12 @@ jobs:
             exit 1
           fi
       - name: Verify and build
+        if: steps.existing.outputs.released != 'true'
         env:
           SPOOLMAN_PLUGIN_VERSION: ${{ steps.release.outputs.version }}
         run: scripts/verify
       - name: Check the built version
+        if: steps.existing.outputs.released != 'true'
         env:
           VERSION: ${{ steps.release.outputs.version }}
         run: |
@@ -52,25 +66,35 @@ jobs:
             exit 1
           fi
       - name: Publish
+        if: steps.existing.outputs.released != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           PRERELEASE: ${{ steps.release.outputs.prerelease }}
         run: |
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 && { echo "::notice::$GITHUB_REF_NAME already released"; exit 0; }
           if [ "$PRERELEASE" = true ]; then
             set -- --prerelease --latest=false
           else
             set --
           fi
-          gh release create "$GITHUB_REF_NAME" dist/spoolman_for_orcaslicer.py \
+          gh release create "$GITHUB_REF_NAME" dist/spoolman_for_orcaslicer.py -R "$GITHUB_REPOSITORY" \
             --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md "$@"
-      - name: Check which release is Latest
+      - name: Check the asset and which release is Latest
         env:
           GH_TOKEN: ${{ github.token }}
-          LATEST: ${{ steps.release.outputs.latest }}
+          PRERELEASE: ${{ steps.existing.outputs.prerelease || steps.release.outputs.prerelease }}
         run: |
+          assets=$(gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+          if ! printf '%s\n' "$assets" | grep -qx spoolman_for_orcaslicer.py; then
+            echo "::error::$GITHUB_REF_NAME has no spoolman_for_orcaslicer.py attached"
+            exit 1
+          fi
           latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
-          if [ "$latest" != "$LATEST" ]; then
-            echo "::error::GitHub shows $latest as Latest, not $LATEST: fix it with gh release edit $LATEST --latest"
+          if [ "$PRERELEASE" = true ] && [ "$latest" = "$GITHUB_REF_NAME" ]; then
+            echo "::error::the pre-release $GITHUB_REF_NAME is marked Latest: mark the newest stable release Latest again"
+            exit 1
+          fi
+          newest=$(printf '%s\n%s\n' "$latest" "$GITHUB_REF_NAME" | sort -V | tail -n 1)
+          if [ "$PRERELEASE" != true ] && [ "$newest" != "$latest" ]; then
+            echo "::error::GitHub shows $latest as Latest, not $GITHUB_REF_NAME"
             exit 1
           fi

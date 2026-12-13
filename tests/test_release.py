@@ -28,7 +28,7 @@ CHANGELOG = """# Changelog
 - **Older fix.**
 """
 
-BRANCH = release.Facts(on_main=False, releases=("0.1.0", "0.2.0", "0.2.1"), has_latest=True, changed=("src/x.py",))
+BRANCH = release.Facts(on_main=False, releases=("0.1.0", "0.2.0", "0.2.1"), has_latest=True)
 MAIN = release.Facts(on_main=True, releases=("0.1.0", "0.2.0", "0.2.1"), has_latest=True)
 
 
@@ -45,7 +45,6 @@ class StableTag(unittest.TestCase):
         out = plan("v0.3.0", MAIN, project="0.3.0")
         self.assertEqual(out.version, "0.3.0")
         self.assertFalse(out.prerelease)
-        self.assertEqual(out.latest, "v0.3.0")
         self.assertIn("**Something users notice.**", out.notes)
         self.assertNotIn("Older fix", out.notes)
 
@@ -72,7 +71,6 @@ class AlphaTag(unittest.TestCase):
         self.assertEqual(out.version, "0.2.2-alpha.60.1")
         self.assertTrue(out.prerelease)
         self.assertEqual(out.issue, "60")
-        self.assertEqual(out.latest, "v0.2.1")
         self.assertIn("#60", out.notes)
         self.assertIn("named exactly `spoolman_for_orcaslicer.py`", out.notes)
         self.assertIn("releases/latest/download/spoolman_for_orcaslicer.py", out.notes)
@@ -99,21 +97,17 @@ class AlphaTag(unittest.TestCase):
             plan("v0.2.2-alpha.60.1", with_(BRANCH, on_main=True))
 
     def test_counts_the_issue_builds_on_without_gaps_or_repeats(self):
-        facts = with_(BRANCH, alphas=(1, 2))
+        facts = with_(BRANCH, builds=(1, 2))
         self.assertEqual(plan("v0.3.0-alpha.60.3", facts).version, "0.3.0-alpha.60.3")
         for tag in ("v0.3.0-alpha.60.1", "v0.3.0-alpha.60.2", "v0.3.0-alpha.60.4"):
-            with self.subTest(tag), self.assertRaisesRegex(release.ReleaseError, r"next alpha for #60 is \.60\.3"):
+            with self.subTest(tag), self.assertRaisesRegex(release.ReleaseError, "next alpha for #60 is number 3"):
                 plan(tag, facts)
-        with self.assertRaisesRegex(release.ReleaseError, r"\.60\.1"):
+        with self.assertRaisesRegex(release.ReleaseError, "number 1"):
             plan("v0.2.2-alpha.60.2")
 
-    def test_refuses_a_branch_that_changes_release_tooling(self):
-        for path in (".github/workflows/release.yml", "scripts/release.py", "scripts/build.py", "pyproject.toml"):
-            with self.subTest(path), self.assertRaisesRegex(release.ReleaseError, "tooling"):
-                plan("v0.2.2-alpha.60.1", with_(BRANCH, changed=("src/x.py", path)))
-        self.assertTrue(
-            plan("v0.2.2-alpha.60.1", with_(BRANCH, changed=("src/x.py", "tests/t.py", "README.md"))).prerelease
-        )
+    def test_refuses_release_tooling_that_differs_from_main(self):
+        with self.assertRaisesRegex(release.ReleaseError, "tooling differs from main"):
+            plan("v0.2.2-alpha.60.1", with_(BRANCH, tooling=(".github/workflows/release.yml",)))
 
     def test_needs_an_issue_and_a_build_number(self):
         for tag in ("v0.2.2-alpha.60", "v0.2.2-alpha", "v0.2.2-alpha.1.2.3", "v0.2.2-alpha.x.1"):
@@ -137,12 +131,16 @@ class BetaTag(unittest.TestCase):
         out = plan("v0.2.2-beta.1", MAIN)
         self.assertEqual(out.version, "0.2.2-beta.1")
         self.assertTrue(out.prerelease)
-        self.assertEqual(out.latest, "v0.2.1")
         self.assertIn("v0.2.1...v0.2.2-beta.1", out.notes)
 
     def test_is_never_built_from_a_branch(self):
         with self.assertRaisesRegex(release.ReleaseError, "main"):
             plan("v0.2.2-beta.1", BRANCH)
+
+    def test_counts_the_betas_of_a_version_on(self):
+        self.assertEqual(plan("v0.2.2-beta.3", with_(MAIN, builds=(1, 2))).version, "0.2.2-beta.3")
+        with self.assertRaisesRegex(release.ReleaseError, "next beta of 0.2.2 is number 3"):
+            plan("v0.2.2-beta.2", with_(MAIN, builds=(1, 2)))
 
     def test_is_for_the_next_patch_or_minor_only(self):
         for tag in ("v0.2.1-beta.1", "v1.0.0-beta.1"):
@@ -201,12 +199,18 @@ class RepoFacts(unittest.TestCase):
         run(repo, "git", "checkout", "-q", "main")
         commit("b.txt")
         run(repo, "git", *env, "tag", "v0.2.1")
-        run(repo, "git", "update-ref", "refs/remotes/origin/main", "main")
         run(repo, "git", "checkout", "-qb", "fix")
         commit("src/fix.py")
-        commit("scripts/x.sh")
-        run(repo, "git", *env, "tag", "v0.2.2-alpha.60.1", "HEAD~1")
-        run(repo, "git", *env, "tag", "v0.2.2-alpha.61.1", "HEAD~1")
+        run(repo, "git", *env, "tag", "v0.2.2-alpha.60.1")
+        run(repo, "git", *env, "tag", "v0.2.2-alpha.61.1")
+        run(repo, "git", "checkout", "-qb", "tooling")
+        commit("scripts/release.py")
+        run(repo, "git", "checkout", "-q", "main")
+        commit("scripts/verify")  # main's tooling moves on after "fix" branched
+        run(repo, "git", *env, "tag", "v0.2.2-beta.1")
+        run(repo, "git", "checkout", "-qb", "fix-rebased")
+        commit("src/fix2.py")
+        run(repo, "git", "update-ref", "refs/remotes/origin/main", "main")
 
     @classmethod
     def tearDownClass(cls):
@@ -216,26 +220,43 @@ class RepoFacts(unittest.TestCase):
         run(self.repo, "git", "checkout", "-q", ref)
         return release.repo_facts(tag, self.repo)
 
-    def test_a_fix_branch(self):
-        facts = self.facts("fix", "v0.2.2-alpha.60.2")
+    def test_a_fix_branch_up_to_date_with_main(self):
+        facts = self.facts("fix-rebased", "v0.2.2-alpha.60.2")
         self.assertFalse(facts.on_main)
         self.assertTrue(facts.has_latest)
         self.assertEqual(sorted(facts.releases), ["0.2.0", "0.2.1"])
-        self.assertEqual(facts.alphas, (1,))
-        self.assertEqual(sorted(facts.changed), ["scripts/x.sh", "src/fix.py"])
+        self.assertEqual(facts.builds, (1,))
+        self.assertEqual(facts.tooling, ())
+
+    def test_a_branch_behind_mains_tooling(self):
+        self.assertEqual(self.facts("fix", "v0.2.2-alpha.60.2").tooling, ("scripts/verify",))
+
+    def test_a_branch_that_changes_tooling(self):
+        self.assertEqual(
+            sorted(self.facts("tooling", "v0.2.2-alpha.60.2").tooling), ["scripts/release.py", "scripts/verify"]
+        )
 
     def test_the_tag_itself_is_not_counted(self):
-        self.assertEqual(self.facts("fix", "v0.2.2-alpha.60.1").alphas, ())
+        self.assertEqual(self.facts("fix", "v0.2.2-alpha.60.1").builds, ())
         self.assertNotIn("0.2.1", self.facts("main", "v0.2.1").releases)
 
     def test_a_branch_from_before_the_latest_release(self):
         self.assertFalse(self.facts("old-fix", "v0.2.2-alpha.62.1").has_latest)
 
     def test_main(self):
-        facts = self.facts("main", "v0.2.2-beta.1")
+        facts = self.facts("main", "v0.2.2-beta.2")
         self.assertTrue(facts.on_main)
         self.assertTrue(facts.has_latest)
-        self.assertEqual(facts.changed, ())
+        self.assertEqual(facts.builds, (1,))
+        self.assertEqual(facts.tooling, ())
+
+    def test_fails_closed_without_origin_main(self):
+        run(self.repo, "git", "update-ref", "-d", "refs/remotes/origin/main")
+        try:
+            with self.assertRaisesRegex(release.ReleaseError, "origin/main"):
+                self.facts("tooling", "v0.2.2-alpha.60.2")
+        finally:
+            run(self.repo, "git", "update-ref", "refs/remotes/origin/main", "main")
 
 
 class BuiltVersion(unittest.TestCase):
@@ -250,12 +271,14 @@ class BuiltVersion(unittest.TestCase):
         self.assertIn('# version = "0.2.2-alpha.60.1"\n', text)
 
     def test_build_refuses_a_version_that_is_not_a_release(self):
-        with (
-            tempfile.TemporaryDirectory() as tmp,
-            mock.patch.dict(os.environ, {"SPOOLMAN_PLUGIN_VERSION": '1" evil'}),
-            self.assertRaises(build.BuildError),
-        ):
-            build.build(Path(tmp) / "plugin.py")
+        for version in ('1" evil', "0.2.2-alpha.60", "0.2.2-beta.1.2", "01.2.3", "0.2.2-alpha.0.1"):
+            with (
+                self.subTest(version),
+                tempfile.TemporaryDirectory() as tmp,
+                mock.patch.dict(os.environ, {"SPOOLMAN_PLUGIN_VERSION": version}),
+                self.assertRaises(build.BuildError),
+            ):
+                build.build(Path(tmp) / "plugin.py")
 
     def test_cli_fails_with_a_message(self):
         done = subprocess.run(

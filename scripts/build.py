@@ -28,7 +28,8 @@ PACKAGE = ROOT / "src" / "spoolman_for_orcaslicer"
 OUTPUT = ROOT / "dist" / "spoolman_for_orcaslicer.py"
 SKIP = {"__init__", "assets"}  # the docstring becomes the file's; assets are inlined
 ASSET_CALL = re.compile(r'\basset\("([^"]+)"\)')
-VERSION = re.compile(r"\d+\.\d+\.\d+(?:-(?:alpha|beta)\.\d+(?:\.\d+)?)?")
+# X.Y.Z, X.Y.Z-alpha.<issue>.<n> or X.Y.Z-beta.<n> (scripts/release.py checks the tag the same way)
+VERSION = re.compile(r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-alpha\.[1-9]\d*\.[1-9]\d*|-beta\.[1-9]\d*)?")
 
 
 class BuildError(Exception):
