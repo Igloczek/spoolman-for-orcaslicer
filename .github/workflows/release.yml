@@ -5,7 +5,8 @@ name: Release
 # - vX.Y.Z-alpha.<issue>.<n> (a fix's branch) and vX.Y.Z-beta.<n> (main): pre-releases, never Latest,
 #   built with the tag's version (pyproject.toml is not changed for them), generated notes.
 # scripts/release.py checks the tag and writes the notes; scripts/release-check runs the same checks
-# locally before the tag is pushed.
+# locally before the tag is pushed. Obsolete alphas and betas are deleted by scripts/prune.py, which
+# agents run (never this workflow: the job that can write runs no repository code).
 #
 # An alpha runs an unmerged branch's code (scripts/verify), so the job that runs repository code can
 # only read; the job that can write runs no repository code, only gh on the built file.
@@ -17,9 +18,13 @@ permissions: {}
 
 jobs:
   build:
+    # scripts/prune.py deletes obsolete alpha and beta tags: a deleted tag is no release to build.
+    if: github.event.deleted != true
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      issues: read # the issue an alpha is for, and the numbers its thread names
+      pull-requests: read # the same when the alpha is for a PR
     steps:
       # Runs before any repository code: what is a pre-release and which issue it is for come from the
       # tag name only, so an alpha's code can't publish itself as a normal (Latest) release.
@@ -55,9 +60,13 @@ jobs:
           python-version: "3.13"
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         if: steps.existing.outputs.released != 'true'
+      # For an alpha, scripts/release.py reads the issue's thread: the next <n> comes after every number
+      # named there, so a deleted alpha's number is never cut again. The token can only read.
       - name: Check tag and write notes
         id: release
         if: steps.existing.outputs.released != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: python3 scripts/release.py "$GITHUB_REF_NAME" notes.md
       - name: Check the script agrees with the tag
         if: steps.existing.outputs.released != 'true'
@@ -108,6 +117,7 @@ jobs:
 
   publish:
     needs: build
+    if: github.event.deleted != true
     runs-on: ubuntu-latest
     permissions:
       contents: write
