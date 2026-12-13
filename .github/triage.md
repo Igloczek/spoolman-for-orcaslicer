@@ -1,6 +1,6 @@
 # Issue triage
 
-This repository is triaged by the issue triage agent (`Igloczek/issue-triage-agent`, private). Its procedure applies; this file adds what is specific to Spoolman for OrcaSlicer.
+This repository is triaged by the issue triage agent (`Igloczek/issue-triage-agent`, private). Its procedure applies; this file adds what is specific to Spoolman for OrcaSlicer, and where the two differ, this file wins.
 
 - **Maintainer:** `Igloczek`
 - **Docs:** `README.md` (install, booking modes, 2.5 vs 2.6, comparison table), `CONTRIBUTING.md`; released changes in `CHANGELOG.md`.
@@ -9,10 +9,21 @@ This repository is triaged by the issue triage agent (`Igloczek/issue-triage-age
 - **Repository:** every writing `gh` command passes `-R Igloczek/spoolman-for-orcaslicer`, and `gh api` writes name `repos/Igloczek/spoolman-for-orcaslicer/...`.
 - **Labels:** `bug`, `enhancement`, `question`, `documentation`, `duplicate`, `invalid`, `wontfix`, `help wanted`, `good first issue`, `breaking`, `maintenance`, `awaiting-confirmation` (an alpha or a fast-path release waits for a user's answer). `dependencies` and `github_actions` are Dependabot's.
 
+## Closing issues
+
+This overrides the generic procedure, which also closes an issue as "answered" or "already shipped". An agent closes an issue only when:
+
+- it is spam, off-topic or not about this project (label `invalid`),
+- it is a duplicate (link the original, label `duplicate`),
+- the reporter confirms it is fixed, answered or no longer needed (a 👍, a thanks for the effort or silence is not that), or
+- the maintainer decides to close it.
+
+Nothing closes on a timer or by default: not for no reply, no reproduction, waiting for a confirmation, a fix that shipped but nobody confirmed, an answer the reporter hasn't acknowledged, or a request that is out of scope. Those stay open, and the daily sweep lists them for the maintainer. An answer closes the issue only once the reporter says it answered them; a shipped fix, only once they confirm it (or the maintainer decides). Closing a pull request is not covered by this rule.
+
 ## Scope
 
 - In scope: spools missing, wrong or stale in OrcaSlicer's filament list; preset names; settings not syncing either way; a print booked wrong, twice or not at all; the Spoolman tab; the settings window; OrcaSlicer 2.5 vs 2.6 behaviour; Spoolman version differences; Orca cloud sync touching plugin presets.
-- Out of scope: other slicers, rebuilding Spoolman's own UI in OrcaSlicer, runtime dependencies, measured booking for firmware other than Klipper. Answer with a short marked explanation of why ("What doesn't matter" in `AGENTS.md`) and what to do instead (the slicer's estimate booking for non-Klipper printers; Spoolman's own UI in the Spoolman tab), label `wontfix` and close.
+- Out of scope: other slicers, rebuilding Spoolman's own UI in OrcaSlicer, runtime dependencies, measured booking for firmware other than Klipper. Answer with a short marked explanation of why ("What doesn't matter" in `AGENTS.md`) and what to do instead (the slicer's estimate booking for non-Klipper printers; Spoolman's own UI in the Spoolman tab), label `wontfix` and leave the issue open: it is about this project, so the maintainer decides whether to close it. The daily sweep lists open `wontfix` issues for them. Only a request that is not about this project at all is off-topic and closes ("Closing issues").
 - Problems in OrcaSlicer or Spoolman themselves: confirm with the reporter's evidence, then point them to the upstream tracker (`OrcaSlicer/OrcaSlicer`, `Donkie/Spoolman`) with what to include. When the plugin can work around it, that's a build thread.
 - Security vulnerabilities go privately through [`SECURITY.md`](../SECURITY.md). If one is posted publicly, don't discuss details: point to the advisory form, and tell `Chief of staff`.
 
@@ -67,9 +78,9 @@ This repository runs ~99% autonomously under `AGENTS.md`. A real bug or an in-sc
 - **The reporter confirms an alpha:** route it to the `Build #N` thread and `Chief of staff` and remove `awaiting-confirmation`; post nothing yet. The PR merges and ships at once as a patch release, then the issue gets the new marked "Fixed in X.Y.Z" comment with the version, the download link and what to report back, which is also where the thank-you and the star rule below go, and it closes. It names the confirmed alpha's version without linking it: its release is deleted once the fix ships. **The reporter confirms a fast-path release:** remove `awaiting-confirmation`, reply once with the marked thank-you (and the star rule below), close the issue and tell `Chief of staff`.
 - **It still fails:** the build thread works on. After an alpha, the next alpha gets a new comment. After a fast-path release, the test missed their case: the next fix takes the alpha path. Ask for what's missing to tell why ("What to ask reporters for").
 - **No reply:** 7 days after the latest alpha's comment, or the fast-path "Fixed in X.Y.Z" comment, one short marked reminder with the alpha or release and its link, never a second for the same one. Then the issue stays open (an alpha's PR unmerged); the daily sweep lists it, and 7 days after the reminder `Chief of staff` takes it to the maintainer. Never merge, close or call it confirmed on the assumption that it works.
-- **The fix is dropped:** close the PR with a marked comment, and tell anyone who installed the alpha to install the [latest release](https://github.com/Igloczek/spoolman-for-orcaslicer/releases/latest/download/spoolman_for_orcaslicer.py) again, since its alphas are deleted. Once the issue is closed, run the prune.
+- **The fix is dropped:** close the PR with a marked comment, and tell anyone who installed the alpha to install the [latest release](https://github.com/Igloczek/spoolman-for-orcaslicer/releases/latest/download/spoolman_for_orcaslicer.py) again, since its alphas are deleted. Dropping the fix does not close the issue: it stays open (without `awaiting-confirmation`, unless another fix is out) until the reporter or the maintainer closes it ("Closing issues"). The prune deletes its alphas once the issue is closed and no fix PR is open or merged and unreleased.
 - Everything not tied to a reported problem ships in the Wednesday release. Promise no dates. Link users to the GitHub release.
-- Close an issue as fixed only after the stable release that ships it, never after an alpha: after a confirmed alpha with the new marked "Fixed in X.Y.Z" comment, on the fast path with the reply to the reporter's confirmation (or the maintainer's decision after the reminder). If a user reports the problem again on that version, reopen it.
+- Close an issue as fixed only after the stable release that ships it, never after an alpha, and only on a confirmation or the maintainer's decision ("Closing issues"): after a confirmed alpha with the new marked "Fixed in X.Y.Z" comment, on the fast path with the reply to the reporter's confirmation (or the maintainer's decision after the reminder). If a user reports the problem again on that version, reopen it.
 - Every agent comment starts with the marker in `AGENTS.md` ("GitHub communication"). News goes in a new comment, never an edit.
 
 ## When a reporter confirms it works
