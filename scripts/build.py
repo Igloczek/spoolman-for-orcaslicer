@@ -8,7 +8,9 @@ never refreshes an unpacked wheel. So the package in src/ is bundled into one fi
   under another name, and no two modules may define the same name);
 - standard library imports hoisted to the top, once;
 - asset("<file>") calls replaced by the file's text;
-- the header built from pyproject.toml.
+- the header built from pyproject.toml, with the version from $SPOOLMAN_PLUGIN_VERSION when it is
+  set: the release workflow sets it to the tag's version, so an alpha or beta gets its own version
+  without a commit that changes pyproject.toml.
 
 Usage: python3 scripts/build.py [output path]
 """
@@ -16,6 +18,7 @@ Usage: python3 scripts/build.py [output path]
 from __future__ import annotations
 
 import ast
+import os
 import re
 import sys
 from pathlib import Path
@@ -25,6 +28,7 @@ PACKAGE = ROOT / "src" / "spoolman_for_orcaslicer"
 OUTPUT = ROOT / "dist" / "spoolman_for_orcaslicer.py"
 SKIP = {"__init__", "assets"}  # the docstring becomes the file's; assets are inlined
 ASSET_CALL = re.compile(r'\basset\("([^"]+)"\)')
+VERSION = re.compile(r"\d+\.\d+\.\d+(?:-(?:alpha|beta)\.\d+(?:\.\d+)?)?")
 
 
 class BuildError(Exception):
@@ -45,9 +49,12 @@ def project_metadata(pyproject: Path) -> dict[str, str]:
     author = re.search(r'^authors\s*=\s*\[\s*\{\s*name\s*=\s*"([^"]+)"', text, re.M)
     if not author:
         raise BuildError("pyproject.toml has no authors = [{ name = ... }]")
+    version = os.environ.get("SPOOLMAN_PLUGIN_VERSION") or value("project", "version")
+    if not VERSION.fullmatch(version):
+        raise BuildError(f"version {version!r} is not X.Y.Z, X.Y.Z-alpha.<issue>.<n> or X.Y.Z-beta.<n>")
     return {
         "name": value("tool.orcaslicer.plugin", "name"),
-        "version": value("project", "version"),
+        "version": version,
         "description": value("project", "description"),
         "author": author.group(1),
     }

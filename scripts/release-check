@@ -1,0 +1,28 @@
+#!/bin/sh
+# Run before pushing a release tag (AGENTS.md, "Releases"): what .github/workflows/release.yml will
+# run, on HEAD, the commit to tag. Usage: scripts/release-check <tag>
+set -e
+cd "$(dirname "$0")/.."
+tag=$1
+[ -n "$tag" ] || { echo "usage: scripts/release-check <tag>" >&2; exit 2; }
+[ -z "$(git status --porcelain)" ] || { echo "the working tree is not clean" >&2; exit 1; }
+git fetch --quiet --tags origin
+if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+  echo "$tag exists already: tags are never moved or reused" >&2
+  exit 1
+fi
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+GITHUB_OUTPUT="$work/out" python3 scripts/release.py "$tag" "$work/notes.md"
+version=$(sed -n 's/^version=//p' "$work/out")
+issue=$(sed -n 's/^issue=//p' "$work/out")
+if [ -n "$issue" ]; then
+  git merge-base --is-ancestor origin/main HEAD || { echo "bring the branch up to date with origin/main first" >&2; exit 1; }
+  state=$(gh api "repos/Igloczek/spoolman-for-orcaslicer/issues/$issue" --jq .state)
+  [ "$state" = open ] || { echo "#$issue is $state, not open" >&2; exit 1; }
+fi
+SPOOLMAN_PLUGIN_VERSION="$version" scripts/verify
+echo
+echo "OK: tag $(git rev-parse --short HEAD) as $tag. Release notes:"
+echo
+cat "$work/notes.md"

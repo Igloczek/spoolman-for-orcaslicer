@@ -1,7 +1,11 @@
 name: Release
 
-# Push a tag like v0.2.0 to publish a GitHub Release with the built plugin attached.
-# The tag must match the version in pyproject.toml and have a section in CHANGELOG.md.
+# Push a tag to publish a GitHub Release with the built plugin attached (AGENTS.md, "Releases"):
+# - vX.Y.Z on main: matches pyproject.toml, notes from its CHANGELOG.md section, marked Latest.
+# - vX.Y.Z-alpha.<issue>.<n> (a fix's branch) and vX.Y.Z-beta.<n> (main): pre-releases, never Latest,
+#   built with the tag's version (pyproject.toml is not changed for them), generated notes.
+# scripts/release.py checks the tag and writes the notes; scripts/release-check runs the same checks
+# locally before the tag is pushed.
 on:
   push:
     tags: ["v*"]
@@ -14,34 +18,59 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # scripts/release.py checks whether the tagged commit is on main
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      - name: Verify and build
-        run: scripts/verify
-      - name: Check version and changelog
+      - name: Check tag and write notes
+        id: release
+        run: python3 scripts/release.py "$GITHUB_REF_NAME" notes.md
+      - name: Check the issue an alpha is for
+        if: steps.release.outputs.issue != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ steps.release.outputs.issue }}
         run: |
-          version="${GITHUB_REF_NAME#v}"
-          header=$(sed -n 's/^# version = "\(.*\)"$/\1/p' dist/spoolman_for_orcaslicer.py)
-          project=$(sed -n 's/^version = "\(.*\)"$/\1/p' pyproject.toml)
-          if [ "$header" != "$version" ] || [ "$project" != "$version" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME, plugin header $header, pyproject $project: they must match"
+          state=$(gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" --jq .state)
+          if [ "$state" != open ]; then
+            echo "::error::#$ISSUE is $state: an alpha is for an open issue or PR"
             exit 1
           fi
-          awk -v v="$version" '
-            $0 ~ "^## " v "( |$)" { on = 1; next }
-            on && /^## / { exit }
-            on { print }
-          ' CHANGELOG.md > notes.md
-          if ! grep -q '[^[:space:]]' notes.md; then
-            echo "::error::CHANGELOG.md has no section for $version"
+      - name: Verify and build
+        env:
+          SPOOLMAN_PLUGIN_VERSION: ${{ steps.release.outputs.version }}
+        run: scripts/verify
+      - name: Check the built version
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          header=$(sed -n 's/^# version = "\(.*\)"$/\1/p' dist/spoolman_for_orcaslicer.py)
+          if [ "$header" != "$VERSION" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME, plugin header $header: they must match"
             exit 1
           fi
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
+          PRERELEASE: ${{ steps.release.outputs.prerelease }}
         run: |
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 && { echo "::notice::$GITHUB_REF_NAME already released"; exit 0; }
+          if [ "$PRERELEASE" = true ]; then
+            set -- --prerelease --latest=false
+          else
+            set --
+          fi
           gh release create "$GITHUB_REF_NAME" dist/spoolman_for_orcaslicer.py \
-            --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md
+            --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md "$@"
+      - name: Check which release is Latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LATEST: ${{ steps.release.outputs.latest }}
+        run: |
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          if [ "$latest" != "$LATEST" ]; then
+            echo "::error::GitHub shows $latest as Latest, not $LATEST: fix it with gh release edit $LATEST --latest"
+            exit 1
+          fi

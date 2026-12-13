@@ -5,9 +5,9 @@ This repository is triaged by the issue triage agent (`Igloczek/issue-triage-age
 - **Maintainer:** `Igloczek`
 - **Docs:** `README.md` (install, booking modes, 2.5 vs 2.6, comparison table), `CONTRIBUTING.md`; released changes in `CHANGELOG.md`.
 - **Scope:** [`AGENTS.md`](../AGENTS.md) "What matters" and "What doesn't matter".
-- **Releases:** `gh release list -R Igloczek/spoolman-for-orcaslicer` (a version a user names may not exist). The plugin's version is in the header of the file they installed (`# version = "..."`) and in OrcaSlicer's Plugins window.
+- **Releases:** `gh release list -R Igloczek/spoolman-for-orcaslicer` (a version a user names may not exist; `X.Y.Z-alpha.<issue>.<n>` means they run a test build for issue `<issue>`, `X.Y.Z-beta.<n>` a preview of `main`: pre-releases, not the latest release). The plugin's version is in the header of the file they installed (`# version = "..."`) and in OrcaSlicer's Plugins window.
 - **Repository:** every writing `gh` command passes `-R Igloczek/spoolman-for-orcaslicer`, and `gh api` writes name `repos/Igloczek/spoolman-for-orcaslicer/...`.
-- **Labels:** `bug`, `enhancement`, `question`, `documentation`, `duplicate`, `invalid`, `wontfix`, `help wanted`, `good first issue`, `breaking`, `maintenance`. `dependencies` and `github_actions` are Dependabot's.
+- **Labels:** `bug`, `enhancement`, `question`, `documentation`, `duplicate`, `invalid`, `wontfix`, `help wanted`, `good first issue`, `breaking`, `maintenance`, `awaiting-confirmation` (an alpha waits for a user's answer). `dependencies` and `github_actions` are Dependabot's.
 
 ## Scope
 
@@ -38,10 +38,25 @@ A run may reproduce with the unit tests: `tests/helpers.py` has a fake Spoolman 
 
 This repository runs ~99% autonomously under `AGENTS.md`. A real bug or an in-scope request that is non-breaking goes to a `Build #N` thread, which proves it red first and hands the PR to `Chief of staff` (`thread_search` for `Chief of staff`). A new or changed setting, default, preset name or id scheme, Spoolman field, booking mode or supported version range goes through the council in `AGENTS.md` before it is proposed on GitHub.
 
-- A fix for a reported bug ships as a patch release once merged; the issue then gets a new marked comment with the version, the download link and what to report back. Everything else ships in the Wednesday release. Promise no dates. Link users to the GitHub release.
-- Close an issue as fixed only after the release that ships it, with a new marked "Fixed in X.Y.Z" comment. If a user reports the problem again on that version, reopen it.
+- **A reported problem is fixed only when the reporter says so.** The `Build #N` thread opens the fix PR and, once it is reviewed and green, cuts an alpha from the unmerged branch (`vX.Y.Z-alpha.<issue>.<n>`, a GitHub pre-release; "Releases" in [`AGENTS.md`](../AGENTS.md)). The PR does not merge until the reporter, or another user who said they have the problem, confirms in so many words that the named alpha works (a 👍 or a thanks is not a confirmation; see "Who decides what ships" in `AGENTS.md`). A changed fix gets the next alpha (`.2`, `.3`) and a new comment. Label the issue `awaiting-confirmation` while an alpha waits; the PR says `Refs #N`, never `Fixes #N`.
+- **Claims.** Never write "fixed" without a concrete test that proves it, one that reproduces the reporter's own case (their footer lines, Spoolman response or steps), and then name the test. Otherwise, and in any case before the user confirms, the comment asks them to try the alpha. Template (after the marker):
+
+  > This should fix it, but we couldn't verify it on your setup. Please install `0.3.0-alpha.60.1` and let us know if it works.
+  >
+  > 1. Download [`spoolman_for_orcaslicer.py`](https://github.com/Igloczek/spoolman-for-orcaslicer/releases/download/v0.3.0-alpha.60.1/spoolman_for_orcaslicer.py) from the [0.3.0-alpha.60.1 pre-release](https://github.com/Igloczek/spoolman-for-orcaslicer/releases/tag/v0.3.0-alpha.60.1).
+  > 2. In OrcaSlicer, open **Plugins** and install the downloaded file, replacing the plugin you have. It must be named exactly `spoolman_for_orcaslicer.py` (rename it if your browser saved `spoolman_for_orcaslicer (1).py`). Your settings and presets stay.
+  > 3. Restart OrcaSlicer if it asks, run **Sync Spoolman**, then try what failed before.
+  >
+  > Please reply here whether it works. To go back, install the [latest release](https://github.com/Igloczek/spoolman-for-orcaslicer/releases/latest/download/spoolman_for_orcaslicer.py) the same way.
+
+  Use the release's own asset link (`releases/download/v<version>/...`), never `releases/latest/download/...`, which serves the stable release. Add a step only when the fix needs it (a setting to change, a print to repeat).
+- **The reporter confirms:** route it to the `Build #N` thread and `Chief of staff` and remove `awaiting-confirmation`; post nothing yet. The PR merges and ships at once as a patch release, then the issue gets the new marked "Fixed in X.Y.Z" comment with the version, the download link and what to report back, which is also where the thank-you and the star rule below go. **It still fails:** the build thread works on, and the next alpha gets a new comment. Ask for what's missing to tell why ("What to ask reporters for").
+- **No reply:** 7 days after the latest alpha's comment, one short marked reminder with the alpha and its link, never a second for that alpha. Then the issue stays open and unmerged; the daily sweep lists it, and 7 days after the reminder `Chief of staff` takes it to the maintainer. Never merge it, close it or call it fixed on the assumption that it works.
+- **The fix is dropped:** close the PR with a marked comment, and tell anyone who installed the alpha to install the [latest release](https://github.com/Igloczek/spoolman-for-orcaslicer/releases/latest/download/spoolman_for_orcaslicer.py) again.
+- Everything not tied to a reported problem ships in the Wednesday release. Promise no dates. Link users to the GitHub release.
+- Close an issue as fixed only after the stable release that ships it, never after an alpha, with a new marked "Fixed in X.Y.Z" comment. If a user reports the problem again on that version, reopen it.
 - Every agent comment starts with the marker in `AGENTS.md` ("GitHub communication"). News goes in a new comment, never an edit.
 
 ## When a reporter confirms it works
 
-When a reporter confirms that a fix, workaround or answer works (in an issue, a Discussion or a PR conversation, including after a "Fixed in X.Y.Z" comment), reply once with a marked thank-you. If they haven't starred the repo (`gh api repos/Igloczek/spoolman-for-orcaslicer/stargazers --paginate --jq '.[].login' | grep -ix '<login>'`) and were never asked before in this repo, the same comment adds one sentence, for example: "Glad it's working! If the project is useful to you, a ⭐ on the repo would be much appreciated: it helps others find it and shows that it's actively maintained." Otherwise just thank them. Never ask before they confirm, never tie help to a star, never follow up (see "GitHub communication" in [`AGENTS.md`](../AGENTS.md)).
+For an alpha, see "Building and shipping": the thank-you waits for the "Fixed in X.Y.Z" comment. Otherwise, when a reporter confirms that a fix, workaround or answer works (in an issue, a Discussion or a PR conversation, including after a "Fixed in X.Y.Z" comment), reply once with a marked thank-you. If they haven't starred the repo (`gh api repos/Igloczek/spoolman-for-orcaslicer/stargazers --paginate --jq '.[].login' | grep -ix '<login>'`) and were never asked before in this repo, the same comment adds one sentence, for example: "Glad it's working! If the project is useful to you, a ⭐ on the repo would be much appreciated: it helps others find it and shows that it's actively maintained." Otherwise just thank them. Never ask before they confirm, never tie help to a star, never follow up (see "GitHub communication" in [`AGENTS.md`](../AGENTS.md)).
