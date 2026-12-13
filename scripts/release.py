@@ -9,7 +9,7 @@
 For an alpha or beta, X.Y.Z is the next patch or minor after the latest release, whose tag must be
 in the tagged commit's history, and the notes are generated. No file changes for them: the build
 takes the version from the tag (SPOOLMAN_PLUGIN_VERSION), so nothing has to be undone on merge.
-An alpha's branch may not change the release tooling (.github/, scripts/, pyproject.toml): the
+An alpha's branch may not change the release tooling (.github/workflows/, scripts/, pyproject.toml): the
 workflow runs from the tagged commit, and only main's tooling decides what becomes Latest.
 
 Usage: python3 scripts/release.py <tag> <notes file>
@@ -37,7 +37,7 @@ TAG = re.compile(
     rf"(?:-alpha\.(?P<issue>{POS})\.(?P<build>{POS})|-beta\.(?P<beta>{POS}))?"
 )
 STABLE = re.compile(rf"v({NUM}\.{NUM}\.{NUM})")
-TOOLING = (".github/", "scripts/", "pyproject.toml")
+TOOLING = (".github/workflows/", "scripts/", "pyproject.toml")
 
 
 class ReleaseError(Exception):
