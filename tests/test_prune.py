@@ -3,6 +3,7 @@
 import io
 import sys
 import unittest
+import unittest.mock
 from contextlib import redirect_stdout
 from pathlib import Path
 from typing import ClassVar
@@ -219,13 +220,15 @@ class Gather(unittest.TestCase):
         ],
         "issues/61": [{"state": "closed", "body": "", "author_association": "NONE"}],
         "issues/61/comments": [],
+        "issues/60/timeline": [{"event": "labeled"}],
+        "issues/61/timeline": [],
         "commits/a1/pulls": [],
         "commits/a2/pulls": [
-            {"state": "closed", "merged_at": None, "merge_commit_sha": "zz"},
-            {"state": "closed", "merged_at": "2026-12-05T00:00:00Z", "merge_commit_sha": "m60"},
+            {"number": 5, "state": "closed", "merged_at": None, "merge_commit_sha": "zz"},
+            {"number": 6, "state": "closed", "merged_at": "2026-12-05T00:00:00Z", "merge_commit_sha": "m60"},
         ],
         "compare/m60...v0.2.1": [{"status": "ahead"}],
-        "commits/b1/pulls": [{"state": "open", "merged_at": None, "merge_commit_sha": "zz"}],
+        "commits/b1/pulls": [{"number": 9, "state": "open", "merged_at": None, "merge_commit_sha": "zz"}],
         "releases/latest": [{"tag_name": "v0.2.1"}],
     }
 
@@ -248,6 +251,76 @@ class Gather(unittest.TestCase):
         routes = {**self.ROUTES, "compare/m60...v0.2.1": [{"status": "diverged"}]}
         sixty = prune.gather(self.fake(routes)).threads["60"]
         self.assertEqual((sixty.fix_released, sixty.fix_pending), ("", True))
+
+    def test_finds_the_fix_pr_of_a_rebased_alpha_through_the_issue(self):
+        # The fix branch was rebased after .1 was cut: GitHub no longer ties the alpha's commit to any PR,
+        # but the open PR's `Refs #61` cross-references the issue, which the reporter closed mid-test.
+        routes = {
+            **self.ROUTES,
+            "commits/b1/pulls": [],
+            "issues/61/timeline": [
+                {
+                    "event": "cross-referenced",
+                    "source": {"issue": {"number": 7, "repository": {"full_name": "a/b"}, "pull_request": {}}},
+                },
+                {
+                    "event": "cross-referenced",
+                    "source": {"issue": {"number": 70, "repository": {"full_name": release.SLUG}}},
+                },
+                {
+                    "event": "cross-referenced",
+                    "source": {
+                        "issue": {
+                            "number": 71,
+                            "repository": {"full_name": release.SLUG.upper()},
+                            "pull_request": {},
+                            "body": "Booking fix.\n\nRefs #61",
+                        }
+                    },
+                },
+                {  # the same PR again, from a second mention
+                    "event": "cross-referenced",
+                    "source": {
+                        "issue": {
+                            "number": 71,
+                            "repository": {"full_name": release.SLUG},
+                            "pull_request": {},
+                            "title": "Fixes: #61",
+                        }
+                    },
+                },
+                {  # only mentions the issue: not its fix (pulls/72 is never asked)
+                    "event": "cross-referenced",
+                    "source": {
+                        "issue": {
+                            "number": 72,
+                            "repository": {"full_name": release.SLUG},
+                            "pull_request": {},
+                            "title": "Docs",
+                            "body": "Like #61 and refs #610",
+                        }
+                    },
+                },
+            ],
+            "pulls/71": [{"number": 71, "state": "open", "merged_at": None, "merge_commit_sha": None}],
+        }
+        asked = []
+        fake = self.fake(routes)
+        facts = prune.gather(lambda path: asked.append(path) or fake(path))
+        self.assertEqual(asked.count("pulls/71"), 1)
+        self.assertTrue(facts.threads["61"].fix_pending)
+        out = {v.tag: v.delete for v in prune.plan(facts.tags, facts.stables, facts.threads)}
+        self.assertFalse(out.get("v0.2.2-alpha.61.1", False))
+
+    def test_a_closed_issue_with_no_pr_found_keeps_its_newest_alpha(self):
+        routes = {**self.ROUTES, "commits/b1/pulls": []}
+        thread = prune.gather(self.fake(routes)).threads["61"]
+        self.assertFalse(thread.prs_found)
+        comments = (agent("2026-12-02T00:00:00Z", "Please install `0.2.2-alpha.61.1`."),)
+        closed = prune.Thread(open=False, comments=comments, prs_found=False)
+        out = verdicts(["v0.2.2-alpha.61.1"], {"61": closed})
+        self.assertEqual(out["v0.2.2-alpha.61.1"][0], False)
+        self.assertIn("no PR", out["v0.2.2-alpha.61.1"][1])
 
     def test_fails_closed_when_github_cannot_answer(self):
         routes = {**self.ROUTES, "issues/61/comments": release.ReleaseError("gh api failed")}
@@ -286,6 +359,16 @@ class Main(unittest.TestCase):
         self.assertEqual(
             calls, [["gh", "release", "delete", "v0.2.1-beta.1", "-R", release.SLUG, "--cleanup-tag", "--yes"]]
         )
+
+    def test_a_malformed_answer_is_an_error_not_a_traceback(self):
+        def broken():
+            raise KeyError("commit")
+
+        err = io.StringIO()
+        with redirect_stdout(io.StringIO()), unittest.mock.patch("sys.stderr", err):
+            code = prune.main(["prune.py", "--delete"], gather=broken, run=lambda cmd: None)
+        self.assertEqual(code, 1)
+        self.assertIn("error:", err.getvalue())
 
     def test_says_when_there_is_nothing(self):
         facts = prune.Facts(tags=("v0.2.1",), releases={}, stables=("0.2.1",), threads={})

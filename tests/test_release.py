@@ -259,6 +259,19 @@ class RepoFacts(unittest.TestCase):
         self.assertEqual(release.repo_facts("v0.2.2-alpha.60.3", self.repo, thread=thread).named, (3,))
         self.assertEqual(self.facts("main", "v0.2.2-beta.2", "alpha.60.3").named, ())
 
+    def test_the_thread_text_is_the_marked_comments_of_people_with_write_access(self):
+        # Anyone else could make the numbers skip ahead by naming alpha.60.999.
+        answers = {
+            "issues/60": [{"body": "alpha.60.7 broke", "author_association": "OWNER"}],
+            "issues/60/comments": [
+                {"body": "<!-- triage-agent -->\nInstall 0.2.2-alpha.60.2", "author_association": "OWNER"},
+                {"body": "<!-- triage-agent -->\nalpha.60.999", "author_association": "NONE"},
+                {"body": "alpha.60.998", "author_association": "OWNER"},
+            ],
+        }
+        with mock.patch.object(release, "gh_api", side_effect=lambda path: answers[path]):
+            self.assertEqual(release.named_alphas(release.thread_text("60"), "60"), (2,))
+
     def test_fails_closed_when_the_issue_thread_cannot_be_read(self):
         def thread(issue: str) -> str:
             raise release.ReleaseError("gh api failed")

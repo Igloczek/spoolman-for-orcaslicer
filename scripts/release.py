@@ -4,7 +4,8 @@
   and after every earlier release, and the notes are its CHANGELOG.md section.
 - vX.Y.Z-alpha.<issue>.<n>: a test build for one reported issue, from the fix's unmerged branch.
   <n> counts that issue's alphas from 1 and never restarts: obsolete alphas are deleted (scripts/prune.py),
-  so the next <n> comes after every number still tagged and every number the issue's thread names.
+  so the next <n> comes after every number still tagged and every number the issue's marked agent
+  comments name.
 - vX.Y.Z-beta.<n>: a preview of main. <n> counts the betas of X.Y.Z from 1. Betas are deleted only once
   X.Y.Z or later is released, and no beta of a released version can be cut, so the tags are enough.
 
@@ -40,6 +41,8 @@ TAG = re.compile(
     rf"(?:-alpha\.(?P<issue>{POS})\.(?P<build>{POS})|-beta\.(?P<beta>{POS}))?"
 )
 STABLE = re.compile(rf"v({NUM}\.{NUM}\.{NUM})")
+MARKER = "<!-- triage-agent -->"  # starts every agent comment (AGENTS.md, "GitHub communication")
+TRUSTED = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
 TOOLING = (".github", "scripts/release.py", "scripts/release-check", "scripts/verify")
 
 
@@ -55,7 +58,7 @@ class Facts:
     releases: tuple[str, ...]  # versions of the stable tags, this one excluded
     has_latest: bool  # the newest of them is in HEAD's history
     builds: tuple[int, ...] = ()  # <n> of the other alphas for this issue, or betas of this X.Y.Z
-    named: tuple[int, ...] = ()  # <n> of this issue's alphas its thread names, deleted tags included
+    named: tuple[int, ...] = ()  # <n> its issue's marked agent comments name, deleted tags included
     tooling: tuple[str, ...] = field(default=())  # TOOLING files that differ from main's tip
 
 
@@ -165,10 +168,18 @@ def gh_api(path: str) -> list:
         raise ReleaseError(f"gh api {path} returned something that is not JSON: {exc}") from exc
 
 
+def is_agent(comment: dict) -> bool:
+    """A marked agent comment by someone with write access: never edited or deleted, unlike the rest."""
+    return comment.get("author_association") in TRUSTED and MARKER in (comment.get("body") or "")
+
+
 def thread_text(issue: str) -> str:
-    """The body and every comment of an issue or pull request, which name every alpha cut for it."""
+    """The marked agent comments of an issue or pull request, which name every alpha cut for it.
+
+    Other comments don't count: anyone could make the numbers skip ahead with them."""
     (item,) = gh_api(f"issues/{issue}")
-    return "\n".join([item.get("body") or "", *((c.get("body") or "") for c in gh_api(f"issues/{issue}/comments"))])
+    comments = [item, *gh_api(f"issues/{issue}/comments")]
+    return "\n".join(c.get("body") or "" for c in comments if is_agent(c))
 
 
 def named_alphas(text: str, issue: str) -> tuple[int, ...]:

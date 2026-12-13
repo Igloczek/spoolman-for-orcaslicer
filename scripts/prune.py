@@ -1,8 +1,10 @@
 """Delete obsolete alpha and beta pre-releases with their tags (AGENTS.md, "Releases").
 
-- An alpha (vX.Y.Z-alpha.<issue>.<n>) goes when its issue or PR is closed and no PR holding one of its
-  alphas' commits is open, or merged but not in the latest stable release (a closed issue is not always a
-  resolved one); or when such a merged PR is in the latest stable release. On an open issue an older alpha
+- An alpha (vX.Y.Z-alpha.<issue>.<n>) goes when its issue or PR is closed and no fix PR is open, or merged
+  but not in the latest stable release (a closed issue is not always a resolved one); or when a merged fix
+  PR is in the latest stable release. Fix PRs are those holding an alpha's commit and those that
+  cross-reference the issue (`Refs #N`): a rebase unties an alpha's commit from its PR. A closed issue
+  with no PR found at all keeps its newest alpha for a human to check. On an open issue an older alpha
   goes once a marked comment announced a newer one, unless a reply after that announcement shows the
   reporter is still on it. The newest alpha of an open issue stays.
 - A beta (vX.Y.Z-beta.<n>) goes once X.Y.Z or a later version has a stable release.
@@ -19,15 +21,13 @@ Usage: python3 scripts/prune.py [--delete]
 
 from __future__ import annotations
 
+import re
 import subprocess
 import sys
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 
-from release import SLUG, STABLE, TAG, ReleaseError, gh_api, named_alphas, numbers
-
-MARKER = "<!-- triage-agent -->"
-TRUSTED = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
+from release import SLUG, STABLE, TAG, ReleaseError, gh_api, is_agent, named_alphas, numbers
 
 
 @dataclass(frozen=True)
@@ -43,6 +43,7 @@ class Thread:
     comments: tuple[Comment, ...]  # the body first, then every comment, oldest first
     fix_released: str = ""  # the stable version that has a merged PR of one of its alphas
     fix_pending: bool = False  # a PR of one of its alphas is open, or merged and not released yet
+    prs_found: bool = True  # any PR was found for it, by an alpha's commit or a cross-reference
 
 
 @dataclass(frozen=True)
@@ -91,6 +92,8 @@ def alpha(issue: str, n: int, tag: str, newest: int, thread: Thread | None) -> V
     if n > max(named, default=0):
         return Verdict(tag, False, f"no marked comment on #{issue} names it: the number must stay on record")
     if not thread.fix_pending:
+        if not thread.open and not thread.prs_found and n == newest:
+            return Verdict(tag, False, f"#{issue} is closed but no PR was found for it: check it by hand")
         if not thread.open:
             return Verdict(tag, True, f"#{issue} is closed")
         if thread.fix_released:
@@ -129,40 +132,45 @@ def gather(gh: Callable[[str], list] = gh_api) -> Facts:
     threads = {}
     for issue, issue_tags in sorted(by_issue.items()):
         (item,) = gh(f"issues/{issue}")
-        comments = [Comment(item.get("created_at") or "", item.get("body") or "", agent=False)]
-        comments += [
-            Comment(
-                c.get("created_at") or "",
-                c.get("body") or "",
-                agent=c.get("author_association") in TRUSTED and MARKER in (c.get("body") or ""),
-            )
-            for c in gh(f"issues/{issue}/comments")
+        comments = [
+            Comment(c.get("created_at") or "", c.get("body") or "", agent=is_agent(c))
+            for c in [item, *gh(f"issues/{issue}/comments")]
         ]
-        released, pending = fix_state(gh, tags, issue_tags, latest)
-        threads[issue] = Thread(item.get("state") == "open", tuple(comments), released, pending)
+        pulls = {pull["number"]: pull for tag in sorted(issue_tags) for pull in gh(f"commits/{tags[tag]}/pulls")}
+        # A rebase after an alpha unties its commit from the PR: the PR's `Refs #N` still names the issue.
+        names = re.compile(rf"(?i)\b(?:refs|fixes|closes|resolves)\b:?\s+#{issue}\b")
+        for event in gh(f"issues/{issue}/timeline"):
+            source = (event.get("source") or {}).get("issue") or {}
+            if (
+                event.get("event") == "cross-referenced"
+                and "pull_request" in source
+                and str((source.get("repository") or {}).get("full_name")).casefold() == SLUG.casefold()
+                and names.search(f"{source.get('title') or ''}\n{source.get('body') or ''}")
+                and source["number"] not in pulls
+            ):
+                (pulls[source["number"]],) = gh(f"pulls/{source['number']}")
+        released, pending = fix_state(gh, list(pulls.values()), latest)
+        threads[issue] = Thread(item.get("state") == "open", tuple(comments), released, pending, bool(pulls))
     marked = [r["tag_name"] for r in gh("releases/latest")] if stables else []
     return Facts(tuple(tags), releases, stables, threads, marked[0] if marked else "")
 
 
-def fix_state(
-    gh: Callable[[str], list], tags: Mapping[str, str], issue_tags: list[str], latest: str | None
-) -> tuple[str, bool]:
-    """Whether a PR holding one of these alphas' commits is in the latest release, and whether one is open
-    or merged and not released yet."""
+def fix_state(gh: Callable[[str], list], pulls: list[dict], latest: str | None) -> tuple[str, bool]:
+    """Whether one of these PRs is merged into the latest release, and whether one is open or merged and
+    not released yet."""
     released, pending = "", False
-    for tag in sorted(issue_tags):
-        for pull in gh(f"commits/{tags[tag]}/pulls"):
-            if pull.get("state") == "open":
+    for pull in pulls:
+        if pull.get("state") == "open":
+            pending = True
+        elif pull.get("merged_at"):
+            if not latest or not pull.get("merge_commit_sha"):
                 pending = True
-            elif pull.get("merged_at"):
-                if not latest or not pull.get("merge_commit_sha"):
-                    pending = True
-                    continue
-                (compare,) = gh(f"compare/{pull['merge_commit_sha']}...v{latest}")
-                if compare.get("status") in ("ahead", "identical"):
-                    released = latest
-                else:
-                    pending = True
+                continue
+            (compare,) = gh(f"compare/{pull['merge_commit_sha']}...v{latest}")
+            if compare.get("status") in ("ahead", "identical"):
+                released = latest
+            else:
+                pending = True
     return released, pending
 
 
@@ -208,8 +216,8 @@ def main(argv: list[str], gather: Callable[[], Facts] = gather, run: Callable[[l
                 if really:
                     delete(v.tag, facts.releases.get(v.tag), run, facts.latest)
                 print(f"{'deleted' if really else 'would delete'} {v.tag}: {v.reason}")
-    except ReleaseError as exc:
-        print(f"error: {exc}", file=sys.stderr)
+    except (ReleaseError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        print(f"error: {exc!r}" if not isinstance(exc, ReleaseError) else f"error: {exc}", file=sys.stderr)
         return 1
     if not really and any(v.delete for v in verdicts):
         print("\nDry run: run with --delete to delete these.")
