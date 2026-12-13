@@ -1,0 +1,296 @@
+"""What scripts/prune.py deletes: obsolete alphas and betas, never a stable release or a number's last record."""
+
+import io
+import sys
+import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+from typing import ClassVar
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+import prune  # noqa: E402
+import release  # noqa: E402
+
+MARK = "<!-- triage-agent -->\n\n> 🤖 **AI agent reply.**\n\n"
+STABLES = ("0.1.0", "0.2.0", "0.2.1")
+
+
+def agent(created: str, body: str) -> prune.Comment:
+    return prune.Comment(created, MARK + body, agent=True)
+
+
+def user(created: str, body: str) -> prune.Comment:
+    return prune.Comment(created, body, agent=False)
+
+
+def thread(
+    *comments: prune.Comment, open_: bool = True, fix_released: str = "", fix_pending: bool = False
+) -> prune.Thread:
+    return prune.Thread(open=open_, comments=comments, fix_released=fix_released, fix_pending=fix_pending)
+
+
+ONE_TWO = (
+    user("2026-12-01T00:00:00Z", "Booking fails on my printer."),
+    agent("2026-12-02T00:00:00Z", "Please install `0.2.2-alpha.60.1`."),
+    user("2026-12-03T00:00:00Z", "alpha.60.1 still fails."),
+    agent("2026-12-04T00:00:00Z", "Please install `0.2.2-alpha.60.2`. The 0.2.2-alpha.60.1 build is gone."),
+)
+
+
+def verdicts(tags, threads, stables=STABLES) -> dict[str, tuple[bool, str]]:
+    return {v.tag: (v.delete, v.reason) for v in prune.plan(tags, stables, threads)}
+
+
+class Stable(unittest.TestCase):
+    def test_is_never_a_candidate(self):
+        out = verdicts(["v0.1.0", "v0.2.0", "v0.2.1", "v0.3.0"], {}, stables=("0.1.0", "0.2.0", "0.2.1", "0.3.0"))
+        self.assertEqual(out, {})
+
+    def test_delete_refuses_a_stable_tag_or_a_release_that_is_not_a_prerelease(self):
+        calls = []
+        for tag, rel in (
+            ("v0.2.1", {"tag_name": "v0.2.1", "prerelease": False}),
+            ("v0.2.1", None),
+            ("v0.2.2-alpha.60.1", {"tag_name": "v0.2.2-alpha.60.1", "prerelease": False}),
+            ("v0.2.2-beta.1", {"tag_name": "v0.2.2-beta.1", "prerelease": False}),
+            ("v0.2.2-alpha.60.1", {"tag_name": "v0.2.3-alpha.60.1", "prerelease": True}),
+            ("latest", None),
+        ):
+            with self.subTest(tag), self.assertRaises(release.ReleaseError):
+                prune.delete(tag, rel, calls.append)
+        with self.assertRaisesRegex(release.ReleaseError, "draft"):
+            prune.delete(
+                "v0.2.2-beta.1", {"tag_name": "v0.2.2-beta.1", "prerelease": True, "draft": True}, calls.append
+            )
+        with self.assertRaisesRegex(release.ReleaseError, "Latest"):
+            prune.delete(
+                "v0.2.2-beta.1", {"tag_name": "v0.2.2-beta.1", "prerelease": True}, calls.append, "v0.2.2-beta.1"
+            )
+        self.assertEqual(calls, [])
+
+    def test_delete_removes_a_prerelease_with_its_tag_or_a_tag_without_a_release(self):
+        calls = []
+        prune.delete("v0.2.2-alpha.60.1", {"tag_name": "v0.2.2-alpha.60.1", "prerelease": True}, calls.append)
+        prune.delete("v0.2.2-beta.1", None, calls.append)
+        self.assertEqual(
+            calls,
+            [
+                ["gh", "release", "delete", "v0.2.2-alpha.60.1", "-R", release.SLUG, "--cleanup-tag", "--yes"],
+                ["gh", "api", "-X", "DELETE", f"repos/{release.SLUG}/git/refs/tags/v0.2.2-beta.1"],
+            ],
+        )
+
+
+class Beta(unittest.TestCase):
+    def test_goes_once_its_version_or_a_later_one_is_released(self):
+        out = verdicts(["v0.2.1-beta.1", "v0.2.1-beta.2", "v0.2.0-beta.1"], {})
+        self.assertTrue(all(delete for delete, _ in out.values()), out)
+        self.assertIn("v0.2.1", out["v0.2.1-beta.2"][1])
+
+    def test_of_an_unreleased_version_stays(self):
+        self.assertEqual(verdicts(["v0.2.2-beta.1"], {})["v0.2.2-beta.1"][0], False)
+
+
+class ResolvedAlphas(unittest.TestCase):
+    def test_of_a_closed_issue_all_go(self):
+        out = verdicts(["v0.2.2-alpha.60.1", "v0.2.2-alpha.60.2"], {"60": thread(*ONE_TWO, open_=False)})
+        self.assertEqual({tag: delete for tag, (delete, _) in out.items()}, dict.fromkeys(out, True))
+        self.assertIn("#60 is closed", out["v0.2.2-alpha.60.2"][1])
+
+    def test_of_an_open_issue_whose_fix_is_released_all_go(self):
+        out = verdicts(["v0.2.2-alpha.60.2"], {"60": thread(*ONE_TWO, fix_released="0.2.2")})
+        self.assertEqual(out["v0.2.2-alpha.60.2"], (True, "its fix is in v0.2.2"))
+
+    def test_stay_while_the_thread_does_not_name_them(self):
+        # Deleting the only record of a number would let release.py cut it again.
+        out = verdicts(["v0.2.2-alpha.60.1", "v0.2.2-alpha.60.3"], {"60": thread(*ONE_TWO, open_=False)})
+        self.assertEqual(out["v0.2.2-alpha.60.1"][0], True)
+        self.assertEqual(out["v0.2.2-alpha.60.3"][0], False)
+        self.assertIn("no marked comment on #60 names it", out["v0.2.2-alpha.60.3"][1])
+
+    def test_stay_while_only_comments_their_authors_can_edit_name_them(self):
+        # A reporter can delete their own comment, and with it the number's only record.
+        comments = (user("2026-12-03T00:00:00Z", "alpha.60.1 still fails"),)
+        out = verdicts(["v0.2.2-alpha.60.1"], {"60": thread(*comments, open_=False)})
+        self.assertEqual(out["v0.2.2-alpha.60.1"][0], False)
+
+    def test_of_a_closed_issue_stay_while_the_fix_pr_is_open_or_unreleased(self):
+        # The reporter closed it mid-test, or a merge auto-closed it before the release.
+        out = verdicts(
+            ["v0.2.2-alpha.60.1", "v0.2.2-alpha.60.2"], {"60": thread(*ONE_TWO, open_=False, fix_pending=True)}
+        )
+        self.assertEqual(out["v0.2.2-alpha.60.2"][0], False)
+        self.assertIn("closed, but its fix PR", out["v0.2.2-alpha.60.2"][1])
+        self.assertEqual(out["v0.2.2-alpha.60.1"], (True, "superseded by alpha.60.2"))
+
+    def test_with_no_thread_stay(self):
+        self.assertEqual(verdicts(["v0.2.2-alpha.61.1"], {})["v0.2.2-alpha.61.1"][0], False)
+
+
+class OpenIssueAlphas(unittest.TestCase):
+    def test_the_newest_stays_and_a_superseded_one_goes(self):
+        out = verdicts(["v0.2.2-alpha.60.1", "v0.2.2-alpha.60.2"], {"60": thread(*ONE_TWO)})
+        self.assertEqual(out["v0.2.2-alpha.60.2"][0], False)
+        self.assertEqual(out["v0.2.2-alpha.60.1"], (True, "superseded by alpha.60.2"))
+
+    def test_a_failed_tag_without_a_release_is_superseded_too(self):
+        # .1's run failed and was never announced; .2 was. Thread names 2 >= 1.
+        comments = (agent("2026-12-04T00:00:00Z", "Please install `0.2.2-alpha.60.2`."),)
+        out = verdicts(["v0.2.2-alpha.60.1", "v0.2.2-alpha.60.2"], {"60": thread(*comments)})
+        self.assertEqual(out["v0.2.2-alpha.60.1"][0], True)
+
+    def test_a_superseded_one_stays_while_the_reporter_is_still_on_it(self):
+        comments = (
+            *ONE_TWO,
+            user("2026-12-05T00:00:00Z", "Still testing 0.2.2-alpha.60.1, will try the new one later"),
+        )
+        out = verdicts(["v0.2.2-alpha.60.1", "v0.2.2-alpha.60.2"], {"60": thread(*comments)})
+        self.assertEqual(out["v0.2.2-alpha.60.1"][0], False)
+        self.assertIn("still", out["v0.2.2-alpha.60.1"][1])
+
+    def test_once_the_reporter_moved_on_it_goes(self):
+        comments = (
+            *ONE_TWO,
+            user("2026-12-05T00:00:00Z", "Still on alpha.60.1"),
+            user("2026-12-06T00:00:00Z", "alpha.60.2 works!"),
+        )
+        out = verdicts(["v0.2.2-alpha.60.1", "v0.2.2-alpha.60.2"], {"60": thread(*comments)})
+        self.assertEqual(out["v0.2.2-alpha.60.1"][0], True)
+
+    def test_a_reply_before_the_newer_alphas_comment_does_not_keep_it(self):
+        self.assertEqual(
+            verdicts(["v0.2.2-alpha.60.1", "v0.2.2-alpha.60.2"], {"60": thread(*ONE_TWO)})["v0.2.2-alpha.60.1"][0], True
+        )
+
+    def test_a_superseded_one_stays_until_a_marked_comment_announces_the_newer_one(self):
+        comments = (
+            agent("2026-12-02T00:00:00Z", "Please install `0.2.2-alpha.60.1`."),
+            user("2026-12-03T00:00:00Z", "I saw a 0.2.2-alpha.60.2 on the releases page?"),  # not an announcement
+        )
+        out = verdicts(["v0.2.2-alpha.60.1", "v0.2.2-alpha.60.2"], {"60": thread(*comments)})
+        self.assertEqual(out["v0.2.2-alpha.60.1"][0], False)
+        self.assertEqual(out["v0.2.2-alpha.60.2"][0], False)
+
+    def test_other_issues_numbers_do_not_count(self):
+        comments = (
+            agent("2026-12-02T00:00:00Z", "Please install `0.2.2-alpha.160.2`, 0.2.2-alpha.6.2 or alpha.600.2."),
+        )
+        out = verdicts(["v0.2.2-alpha.60.1", "v0.2.2-alpha.60.2"], {"60": thread(*comments)})
+        self.assertEqual(out["v0.2.2-alpha.60.1"][0], False)
+
+    def test_numbers_are_read_whole(self):
+        self.assertEqual(release.named_alphas("alpha.60.10, alpha.60.1x, alpha.60.01, xalpha.60.5", "60"), (1, 10))
+
+
+class Gather(unittest.TestCase):
+    """gather() reads GitHub through gh_api; a fake answers it here."""
+
+    def fake(self, routes: dict):
+        def gh(path: str) -> list:
+            if path not in routes:
+                raise AssertionError(f"unexpected gh api {path}")
+            answer = routes[path]
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+
+        return gh
+
+    ROUTES: ClassVar[dict] = {
+        "tags": [
+            {"name": "v0.2.1", "commit": {"sha": "s021"}},
+            {"name": "v0.2.2-alpha.60.1", "commit": {"sha": "a1"}},
+            {"name": "v0.2.2-alpha.60.2", "commit": {"sha": "a2"}},
+            {"name": "v0.2.2-alpha.61.1", "commit": {"sha": "b1"}},
+            {"name": "v0.2.2-beta.1", "commit": {"sha": "m1"}},
+            {"name": "unrelated", "commit": {"sha": "x"}},
+        ],
+        "releases": [
+            {"tag_name": "v0.2.1", "prerelease": False, "draft": False},
+            {"tag_name": "v0.2.0", "prerelease": False, "draft": True},
+            {"tag_name": "v0.2.2-alpha.60.2", "prerelease": True, "draft": False},
+        ],
+        "issues/60": [{"state": "open", "body": "it breaks", "author_association": "NONE"}],
+        "issues/60/comments": [
+            {"created_at": "2026-12-02T00:00:00Z", "author_association": "OWNER", "body": MARK + "0.2.2-alpha.60.1"},
+            {"created_at": "2026-12-03T00:00:00Z", "author_association": "NONE", "body": MARK + "fake marker"},
+            {"created_at": "2026-12-04T00:00:00Z", "author_association": "OWNER", "body": "no marker"},
+        ],
+        "issues/61": [{"state": "closed", "body": "", "author_association": "NONE"}],
+        "issues/61/comments": [],
+        "commits/a1/pulls": [],
+        "commits/a2/pulls": [
+            {"state": "closed", "merged_at": None, "merge_commit_sha": "zz"},
+            {"state": "closed", "merged_at": "2026-12-05T00:00:00Z", "merge_commit_sha": "m60"},
+        ],
+        "compare/m60...v0.2.1": [{"status": "ahead"}],
+        "commits/b1/pulls": [{"state": "open", "merged_at": None, "merge_commit_sha": "zz"}],
+        "releases/latest": [{"tag_name": "v0.2.1"}],
+    }
+
+    def test_reads_tags_releases_and_threads(self):
+        facts = prune.gather(self.fake(self.ROUTES))
+        self.assertEqual(facts.stables, ("0.2.1",))  # a draft is no release
+        self.assertIn("v0.2.0", facts.releases)  # but its tag is not bare
+        self.assertEqual(facts.latest, "v0.2.1")
+        self.assertIn("v0.2.2-beta.1", facts.tags)
+        self.assertEqual(facts.releases["v0.2.2-alpha.60.2"]["prerelease"], True)
+        sixty = facts.threads["60"]
+        self.assertTrue(sixty.open)
+        self.assertEqual([c.agent for c in sixty.comments], [False, True, False, False])
+        self.assertEqual(sixty.fix_released, "0.2.1")
+        self.assertFalse(sixty.fix_pending)
+        self.assertFalse(facts.threads["61"].open)
+        self.assertTrue(facts.threads["61"].fix_pending)
+
+    def test_a_merge_not_in_the_latest_release_is_no_released_fix(self):
+        routes = {**self.ROUTES, "compare/m60...v0.2.1": [{"status": "diverged"}]}
+        sixty = prune.gather(self.fake(routes)).threads["60"]
+        self.assertEqual((sixty.fix_released, sixty.fix_pending), ("", True))
+
+    def test_fails_closed_when_github_cannot_answer(self):
+        routes = {**self.ROUTES, "issues/61/comments": release.ReleaseError("gh api failed")}
+        with self.assertRaisesRegex(release.ReleaseError, "gh api failed"):
+            prune.gather(self.fake(routes))
+
+
+class Main(unittest.TestCase):
+    def run_main(self, argv: list[str], facts: prune.Facts) -> tuple[int, str, list]:
+        calls = []
+        out = io.StringIO()
+        with redirect_stdout(out):
+            code = prune.main(argv, gather=lambda: facts, run=calls.append)
+        return code, out.getvalue(), calls
+
+    FACTS = prune.Facts(
+        tags=("v0.2.1", "v0.2.1-beta.1", "v0.2.2-beta.1"),
+        releases={
+            "v0.2.1": {"tag_name": "v0.2.1", "prerelease": False},
+            "v0.2.1-beta.1": {"tag_name": "v0.2.1-beta.1", "prerelease": True},
+        },
+        stables=("0.2.1",),
+        threads={},
+    )
+
+    def test_is_a_dry_run_by_default(self):
+        code, out, calls = self.run_main(["prune.py"], self.FACTS)
+        self.assertEqual((code, calls), (0, []))
+        self.assertIn("would delete v0.2.1-beta.1", out)
+        self.assertIn("keep v0.2.2-beta.1", out)
+        self.assertNotIn("v0.2.1:", out)
+
+    def test_deletes_with_the_flag(self):
+        code, _, calls = self.run_main(["prune.py", "--delete"], self.FACTS)
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            calls, [["gh", "release", "delete", "v0.2.1-beta.1", "-R", release.SLUG, "--cleanup-tag", "--yes"]]
+        )
+
+    def test_says_when_there_is_nothing(self):
+        facts = prune.Facts(tags=("v0.2.1",), releases={}, stables=("0.2.1",), threads={})
+        self.assertIn("No alpha or beta", self.run_main(["prune.py"], facts)[1])
+
+
+if __name__ == "__main__":
+    unittest.main()

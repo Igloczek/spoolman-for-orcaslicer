@@ -8,7 +8,7 @@ scripts/verify   # everything CI runs: ruff, the tests, the build, the tests aga
 
 The plugin is the package in `src/spoolman_for_orcaslicer/`, with no dependencies beyond Python's standard library and OrcaSlicer's `orca` module. OrcaSlicer installs a plugin as one file, so `python3 scripts/build.py` bundles the package into `dist/spoolman_for_orcaslicer.py`. For the bundle to work, modules import each other's names without renaming them, and no two modules define the same top-level name; the build stops if they do.
 
-The version lives in `pyproject.toml` only; the build writes it into the plugin's header. Alpha and beta builds change no file: the release workflow passes the tag's version to the build (`SPOOLMAN_PLUGIN_VERSION`), and `scripts/release.py` checks the tag and writes their notes.
+The version lives in `pyproject.toml` only; the build writes it into the plugin's header. Alpha and beta builds change no file: the release workflow passes the tag's version to the build (`SPOOLMAN_PLUGIN_VERSION`), and `scripts/release.py` checks the tag and writes their notes. `scripts/prune.py` lists obsolete alphas and betas (a dry run) and, with `--delete`, deletes their releases and tags; stable releases are never touched.
 
 Keep changes focused and add a regression test for behavior changes. User-facing changes update the README and `CHANGELOG.md`.
 

@@ -8,7 +8,7 @@ tag=$1
 [ -z "$(git status --porcelain)" ] || { echo "the working tree is not clean" >&2; exit 1; }
 git fetch --quiet --tags origin
 if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
-  echo "$tag exists already: tags are never moved or reused" >&2
+  echo "$tag exists already: tags are never moved, and a version is never reused" >&2
   exit 1
 fi
 work=$(mktemp -d)

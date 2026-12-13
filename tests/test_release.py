@@ -105,6 +105,17 @@ class AlphaTag(unittest.TestCase):
         with self.assertRaisesRegex(release.ReleaseError, "number 1"):
             plan("v0.2.2-alpha.60.2")
 
+    def test_never_reuses_a_number_named_in_the_issue_after_its_tag_was_deleted(self):
+        # .1 and .2 were cut, announced on #60 and pruned: the tags are gone, the thread remembers.
+        facts = with_(BRANCH, named=(1, 2))
+        self.assertEqual(plan("v0.2.2-alpha.60.3", facts).version, "0.2.2-alpha.60.3")
+        for tag in ("v0.2.2-alpha.60.1", "v0.2.2-alpha.60.2", "v0.2.2-alpha.60.4"):
+            with self.subTest(tag), self.assertRaisesRegex(release.ReleaseError, "next alpha for #60 is number 3"):
+                plan(tag, facts)
+        self.assertEqual(
+            plan("v0.2.2-alpha.60.4", with_(BRANCH, builds=(3,), named=(1, 2))).version, "0.2.2-alpha.60.4"
+        )
+
     def test_refuses_release_tooling_that_differs_from_main(self):
         with self.assertRaisesRegex(release.ReleaseError, "tooling differs from main"):
             plan("v0.2.2-alpha.60.1", with_(BRANCH, tooling=(".github/workflows/release.yml",)))
@@ -141,6 +152,11 @@ class BetaTag(unittest.TestCase):
         self.assertEqual(plan("v0.2.2-beta.3", with_(MAIN, builds=(1, 2))).version, "0.2.2-beta.3")
         with self.assertRaisesRegex(release.ReleaseError, "next beta of 0.2.2 is number 3"):
             plan("v0.2.2-beta.2", with_(MAIN, builds=(1, 2)))
+
+    def test_of_a_released_version_is_refused_so_a_pruned_beta_number_never_returns(self):
+        # Betas of 0.2.1 are pruned once v0.2.1 is out; after that no beta of 0.2.1 can be cut again.
+        with self.assertRaisesRegex(release.ReleaseError, "next patch or minor"):
+            plan("v0.2.1-beta.1", MAIN)
 
     def test_is_for_the_next_patch_or_minor_only(self):
         for tag in ("v0.2.1-beta.1", "v1.0.0-beta.1"):
@@ -216,9 +232,9 @@ class RepoFacts(unittest.TestCase):
     def tearDownClass(cls):
         cls.tmp.cleanup()
 
-    def facts(self, ref: str, tag: str) -> release.Facts:
+    def facts(self, ref: str, tag: str, thread: str = "") -> release.Facts:
         run(self.repo, "git", "checkout", "-q", ref)
-        return release.repo_facts(tag, self.repo)
+        return release.repo_facts(tag, self.repo, thread=lambda issue: thread)
 
     def test_a_fix_branch_up_to_date_with_main(self):
         facts = self.facts("fix-rebased", "v0.2.2-alpha.60.2")
@@ -227,6 +243,29 @@ class RepoFacts(unittest.TestCase):
         self.assertEqual(sorted(facts.releases), ["0.2.0", "0.2.1"])
         self.assertEqual(facts.builds, (1,))
         self.assertEqual(facts.tooling, ())
+
+    def test_an_alpha_reads_the_numbers_its_issue_thread_names(self):
+        asked = []
+
+        def thread(issue: str) -> str:
+            asked.append(issue)
+            return "Install `0.2.2-alpha.60.3` ([download](.../v0.2.2-alpha.60.3/x.py)); alpha.160.9 and alpha.6.7 are others"
+
+        run(self.repo, "git", "checkout", "-q", "fix-rebased")
+        facts = release.repo_facts("v0.2.2-alpha.60.4", self.repo, thread=thread)
+        self.assertEqual(asked, ["60"])
+        self.assertEqual(facts.named, (3,))
+        # A deleted tag re-pushed from a stale clone: its own number counts once the thread names it.
+        self.assertEqual(release.repo_facts("v0.2.2-alpha.60.3", self.repo, thread=thread).named, (3,))
+        self.assertEqual(self.facts("main", "v0.2.2-beta.2", "alpha.60.3").named, ())
+
+    def test_fails_closed_when_the_issue_thread_cannot_be_read(self):
+        def thread(issue: str) -> str:
+            raise release.ReleaseError("gh api failed")
+
+        run(self.repo, "git", "checkout", "-q", "fix-rebased")
+        with self.assertRaisesRegex(release.ReleaseError, "gh api failed"):
+            release.repo_facts("v0.2.2-alpha.60.2", self.repo, thread=thread)
 
     def test_a_branch_behind_mains_tooling(self):
         self.assertEqual(self.facts("fix", "v0.2.2-alpha.60.2").tooling, ("scripts/verify",))
@@ -257,6 +296,25 @@ class RepoFacts(unittest.TestCase):
                 self.facts("tooling", "v0.2.2-alpha.60.2")
         finally:
             run(self.repo, "git", "update-ref", "refs/remotes/origin/main", "main")
+
+
+class Workflow(unittest.TestCase):
+    """.github/workflows/release.yml, read as text: no YAML parser in the standard library."""
+
+    text = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+
+    def test_a_deleted_tag_starts_no_build_or_publish(self):
+        # scripts/prune.py deletes alpha and beta tags; a push event for that must not run red.
+        for job in ("build", "publish"):
+            block = self.text.split(f"\n  {job}:\n", 1)[1].split("\n  publish:\n", 1)[0]
+            with self.subTest(job):
+                self.assertIn("if: github.event.deleted != true", block.split("steps:", 1)[0])
+
+    def test_the_build_job_can_read_the_alphas_thread_and_nothing_more(self):
+        block = self.text.split("\n  build:\n", 1)[1].split("steps:", 1)[0]
+        for scope in ("contents: read", "issues: read", "pull-requests: read"):
+            self.assertIn(scope, block)
+        self.assertNotIn("write", block)
 
 
 class BuiltVersion(unittest.TestCase):

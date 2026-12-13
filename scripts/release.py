@@ -3,8 +3,10 @@
 - vX.Y.Z: a stable release. The tagged commit is on main, X.Y.Z is the version in pyproject.toml
   and after every earlier release, and the notes are its CHANGELOG.md section.
 - vX.Y.Z-alpha.<issue>.<n>: a test build for one reported issue, from the fix's unmerged branch.
-  <n> counts that issue's alphas from 1 and never restarts.
-- vX.Y.Z-beta.<n>: a preview of main. <n> counts the betas of X.Y.Z from 1.
+  <n> counts that issue's alphas from 1 and never restarts: obsolete alphas are deleted (scripts/prune.py),
+  so the next <n> comes after every number still tagged and every number the issue's thread names.
+- vX.Y.Z-beta.<n>: a preview of main. <n> counts the betas of X.Y.Z from 1. Betas are deleted only once
+  X.Y.Z or later is released, and no beta of a released version can be cut, so the tags are enough.
 
 For an alpha or beta, X.Y.Z is the next patch or minor after the latest release, whose tag must be
 in the tagged commit's history, and the notes are generated. No file changes for them: the build
@@ -18,6 +20,7 @@ Writes version=, prerelease= and issue= to $GITHUB_OUTPUT when it is set, and pr
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
@@ -26,7 +29,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-REPO = "https://github.com/Igloczek/spoolman-for-orcaslicer"
+SLUG = "Igloczek/spoolman-for-orcaslicer"
+REPO = f"https://github.com/{SLUG}"
 LATEST = f"{REPO}/releases/latest/download/spoolman_for_orcaslicer.py"
 ASSET = "spoolman_for_orcaslicer.py"
 NUM = r"(?:0|[1-9]\d*)"
@@ -51,6 +55,7 @@ class Facts:
     releases: tuple[str, ...]  # versions of the stable tags, this one excluded
     has_latest: bool  # the newest of them is in HEAD's history
     builds: tuple[int, ...] = ()  # <n> of the other alphas for this issue, or betas of this X.Y.Z
+    named: tuple[int, ...] = ()  # <n> of this issue's alphas its thread names, deleted tags included
     tooling: tuple[str, ...] = field(default=())  # TOOLING files that differ from main's tip
 
 
@@ -108,7 +113,7 @@ def plan(tag: str, project: str, changelog: str, facts: Facts) -> Release:
     )
 
     build = int(match["build"] or match["beta"])
-    expected = max(facts.builds, default=0) + 1
+    expected = max((*facts.builds, *facts.named), default=0) + 1
     if build != expected:
         kind = f"alpha for #{match['issue']}" if match["issue"] else f"beta of {base}"
         raise ReleaseError(f"{tag}: the next {kind} is number {expected}")
@@ -144,8 +149,38 @@ def git(cwd: Path, *args: str) -> subprocess.CompletedProcess:
     return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=False)
 
 
-def repo_facts(tag: str, cwd: Path = ROOT) -> Facts:
-    """Facts about HEAD, which is the tagged commit in the workflow and the commit to tag in release-check."""
+def gh_api(path: str) -> list:
+    """Every item of a GitHub API resource, or the one object it is, through gh. Fails closed."""
+    done = subprocess.run(
+        ["gh", "api", "--paginate", f"repos/{SLUG}/{path}", "--jq", 'if type == "array" then .[] else . end | @json'],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if done.returncode != 0:
+        raise ReleaseError(f"gh api {path} failed: {done.stderr.strip()}")
+    try:
+        return [json.loads(line) for line in done.stdout.splitlines() if line.strip()]
+    except ValueError as exc:
+        raise ReleaseError(f"gh api {path} returned something that is not JSON: {exc}") from exc
+
+
+def thread_text(issue: str) -> str:
+    """The body and every comment of an issue or pull request, which name every alpha cut for it."""
+    (item,) = gh_api(f"issues/{issue}")
+    return "\n".join([item.get("body") or "", *((c.get("body") or "") for c in gh_api(f"issues/{issue}/comments"))])
+
+
+def named_alphas(text: str, issue: str) -> tuple[int, ...]:
+    """The <n> of every `alpha.<issue>.<n>` that `text` names."""
+    found = re.findall(rf"(?<![A-Za-z0-9])alpha\.{re.escape(issue)}\.({POS})(?![0-9])", text)
+    return tuple(sorted({int(n) for n in found}))
+
+
+def repo_facts(tag: str, cwd: Path = ROOT, thread=thread_text) -> Facts:
+    """Facts about HEAD, which is the tagged commit in the workflow and the commit to tag in release-check.
+
+    `thread(issue)` returns an issue's text, for the alpha numbers it names (deleted tags included)."""
     if git(cwd, "rev-parse", "--verify", "--quiet", "origin/main^{commit}").returncode != 0:
         raise ReleaseError("origin/main is missing: fetch it (git fetch origin main)")
     listed = git(cwd, "tag", "--list", "v*")
@@ -155,9 +190,11 @@ def repo_facts(tag: str, cwd: Path = ROOT) -> Facts:
     releases = tuple(m.group(1) for t in tags if t != tag and (m := STABLE.fullmatch(t)))
     latest = max(releases, key=numbers, default=None)
     builds: tuple[int, ...] = ()
+    named: tuple[int, ...] = ()
     if match := TAG.fullmatch(tag):
         if match["issue"]:
             same = re.compile(rf"v{NUM}\.{NUM}\.{NUM}-alpha\.{match['issue']}\.({POS})")
+            named = named_alphas(thread(match["issue"]), match["issue"])
         else:
             same = re.compile(rf"v{re.escape(match['base'])}-beta\.({POS})")
         builds = tuple(int(m.group(1)) for t in tags if t != tag and (m := same.fullmatch(t)))
@@ -169,6 +206,7 @@ def repo_facts(tag: str, cwd: Path = ROOT) -> Facts:
         releases=releases,
         has_latest=bool(latest) and is_ancestor(cwd, f"v{latest}", "HEAD"),
         builds=builds,
+        named=named,
         tooling=tuple(tooling.stdout.split()),
     )
 
