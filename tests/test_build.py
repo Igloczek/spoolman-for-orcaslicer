@@ -2,6 +2,7 @@
 
 import ast
 import importlib.util
+import os
 import re
 import sys
 import tempfile
@@ -31,7 +32,8 @@ class Build(unittest.TestCase):
         self.assertIsNotNone(block, "the file must start with a PEP 723 block")
         fields = dict(re.findall(r'^# (\w+) = "(.*)"$', block.group(1), re.M))
         project = (ROOT / "pyproject.toml").read_text()
-        version = re.search(r'^version = "(.+)"$', project, re.M).group(1)
+        # The release workflow builds an alpha or beta with the tag's version; pyproject.toml keeps the stable one.
+        version = os.environ.get("SPOOLMAN_PLUGIN_VERSION") or re.search(r'^version = "(.+)"$', project, re.M).group(1)
         self.assertEqual(fields["name"], "Spoolman for OrcaSlicer")
         self.assertEqual(fields["version"], version)
         self.assertEqual(fields["author"], "Bartek Igielski")
