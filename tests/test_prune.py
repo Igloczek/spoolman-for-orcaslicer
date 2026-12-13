@@ -1,4 +1,4 @@
-"""What scripts/prune.py deletes: obsolete alphas and betas, never a stable release or a number's last record."""
+"""What scripts/prune.py deletes: obsolete alphas and leftover betas, never a stable release or a number's last record."""
 
 import io
 import sys

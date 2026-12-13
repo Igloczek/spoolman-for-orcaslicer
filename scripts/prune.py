@@ -1,4 +1,4 @@
-"""Delete obsolete alpha and beta pre-releases with their tags (AGENTS.md, "Releases").
+"""Delete obsolete alpha pre-releases, and leftover beta pre-releases, with their tags (AGENTS.md, "Releases").
 
 - An alpha (vX.Y.Z-alpha.<issue>.<n>) goes when its issue or PR is closed and no fix PR is open, or merged
   but not in the latest stable release (a closed issue is not always a resolved one); or when a merged fix
@@ -7,7 +7,8 @@
   with no PR found at all keeps its newest alpha for a human to check. On an open issue an older alpha
   goes once a marked comment announced a newer one, unless a reply after that announcement shows the
   reporter is still on it. The newest alpha of an open issue stays.
-- A beta (vX.Y.Z-beta.<n>) goes once X.Y.Z or a later version has a stable release.
+- A beta (vX.Y.Z-beta.<n>) is a leftover: main is released as stable only and no beta is cut any more.
+  It goes once X.Y.Z or a later version has a stable release.
 - An alpha stays while no marked agent comment on its issue names a number at or above its own:
   release.py takes the next <n> from the tags and the thread, so deleting a number's last record could
   let it be cut again. Only marked comments by someone with write access count here: others can be
@@ -27,7 +28,7 @@ import sys
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 
-from release import SLUG, STABLE, TAG, ReleaseError, gh_api, is_agent, named_alphas, numbers
+from release import BETA, SLUG, STABLE, TAG, ReleaseError, gh_api, is_agent, named_alphas, numbers
 
 
 @dataclass(frozen=True)
@@ -63,17 +64,14 @@ class Verdict:
 
 
 def plan(tags: Iterable[str], stables: Iterable[str], threads: Mapping[str, Thread]) -> list[Verdict]:
-    """What to delete and keep, and why, for every alpha and beta tag. Stable tags are not listed."""
+    """What to delete and keep, and why, for every alpha and leftover beta tag. Stable tags are not listed."""
     released = max(stables, key=numbers, default=None)
     alphas: dict[str, dict[int, str]] = {}
     out = []
     for tag in sorted(tags):
-        match = TAG.fullmatch(tag)
-        if not match:
-            continue
-        if match["issue"]:
+        if (match := TAG.fullmatch(tag)) and match["issue"]:
             alphas.setdefault(match["issue"], {})[int(match["build"])] = tag
-        elif match["beta"]:
+        elif match := BETA.fullmatch(tag):
             if released and numbers(match["base"]) <= numbers(released):
                 out.append(Verdict(tag, True, f"v{released} is released"))
             else:
@@ -177,8 +175,8 @@ def fix_state(gh: Callable[[str], list], pulls: list[dict], latest: str | None) 
 def delete(tag: str, rel: dict | None, run: Callable[[list[str]], object], latest: str = "") -> None:
     """Delete a pre-release and its tag, or a pre-release tag without a release. Refuses anything else."""
     match = TAG.fullmatch(tag)
-    if not match or not (match["issue"] or match["beta"]):
-        raise ReleaseError(f"{tag} is not an alpha or beta: stable tags are never deleted")
+    if not (match and match["issue"]) and not BETA.fullmatch(tag):
+        raise ReleaseError(f"{tag} is not an alpha or a leftover beta: stable tags are never deleted")
     if tag == latest:
         raise ReleaseError(f"{tag} is marked Latest: mark the newest stable release Latest first")
     if rel is not None and rel.get("draft"):

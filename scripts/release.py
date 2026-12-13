@@ -6,11 +6,12 @@
   <n> counts that issue's alphas from 1 and never restarts: obsolete alphas are deleted (scripts/prune.py),
   so the next <n> comes after every number still tagged and every number the issue's marked agent
   comments name.
-- vX.Y.Z-beta.<n>: a preview of main. <n> counts the betas of X.Y.Z from 1. Betas are deleted only once
-  X.Y.Z or later is released, and no beta of a released version can be cut, so the tags are enough.
 
-For an alpha or beta, X.Y.Z is the next patch or minor after the latest release, whose tag must be
-in the tagged commit's history, and the notes are generated. No file changes for them: the build
+There are no betas: main is only ever released as stable. A vX.Y.Z-beta.<n> tag is refused; leftover
+beta tags (BETA) are only ever deleted, by scripts/prune.py.
+
+For an alpha, X.Y.Z is the next patch or minor after the latest release, whose tag must be
+in the tagged commit's history, and the notes are generated. No file changes for it: the build
 takes the version from the tag (SPOOLMAN_PLUGIN_VERSION), so nothing has to be undone on merge.
 An alpha's release tooling (TOOLING) must be identical to main's: the workflow runs from the tagged
 commit, and only main's tooling may decide what is published and what becomes Latest.
@@ -36,10 +37,8 @@ LATEST = f"{REPO}/releases/latest/download/spoolman_for_orcaslicer.py"
 ASSET = "spoolman_for_orcaslicer.py"
 NUM = r"(?:0|[1-9]\d*)"
 POS = r"[1-9]\d*"
-TAG = re.compile(
-    rf"v(?P<base>{NUM}\.{NUM}\.{NUM})"
-    rf"(?:-alpha\.(?P<issue>{POS})\.(?P<build>{POS})|-beta\.(?P<beta>{POS}))?"
-)
+TAG = re.compile(rf"v(?P<base>{NUM}\.{NUM}\.{NUM})(?:-alpha\.(?P<issue>{POS})\.(?P<build>{POS}))?")
+BETA = re.compile(rf"v(?P<base>{NUM}\.{NUM}\.{NUM})-beta\.(?P<beta>{POS})")  # leftovers, never cut again
 STABLE = re.compile(rf"v({NUM}\.{NUM}\.{NUM})")
 MARKER = "<!-- triage-agent -->"  # starts every agent comment (AGENTS.md, "GitHub communication")
 TRUSTED = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
@@ -57,7 +56,7 @@ class Facts:
     on_main: bool  # HEAD is in origin/main's history
     releases: tuple[str, ...]  # versions of the stable tags, this one excluded
     has_latest: bool  # the newest of them is in HEAD's history
-    builds: tuple[int, ...] = ()  # <n> of the other alphas for this issue, or betas of this X.Y.Z
+    builds: tuple[int, ...] = ()  # <n> of the other alphas for this issue
     named: tuple[int, ...] = ()  # <n> its issue's marked agent comments name, deleted tags included
     tooling: tuple[str, ...] = field(default=())  # TOOLING files that differ from main's tip
 
@@ -83,11 +82,11 @@ def plan(tag: str, project: str, changelog: str, facts: Facts) -> Release:
     """What to publish for `tag`, given pyproject.toml's version, CHANGELOG.md and the repository."""
     match = TAG.fullmatch(tag)
     if not match:
-        raise ReleaseError(f"{tag!r} is not vX.Y.Z, vX.Y.Z-alpha.<issue>.<n> or vX.Y.Z-beta.<n>")
+        raise ReleaseError(f"{tag!r} is not vX.Y.Z or vX.Y.Z-alpha.<issue>.<n> (main is released as stable only)")
     base, version = match["base"], tag[1:]
     latest = max(facts.releases, key=numbers, default=None)
 
-    if not match["issue"] and not match["beta"]:
+    if not match["issue"]:
         if not facts.on_main:
             raise ReleaseError(f"{tag} is not on main: a release is tagged on the merged Release PR")
         if base != project:
@@ -100,7 +99,7 @@ def plan(tag: str, project: str, changelog: str, facts: Facts) -> Release:
         return Release(version, False, notes + "\n", "")
 
     if not latest:
-        raise ReleaseError("there is no release yet to build an alpha or beta on")
+        raise ReleaseError("there is no release yet to build an alpha on")
     major, minor, patch = numbers(latest)
     allowed = (f"{major}.{minor}.{patch + 1}", f"{major}.{minor + 1}.0")
     if base not in allowed:
@@ -115,25 +114,14 @@ def plan(tag: str, project: str, changelog: str, facts: Facts) -> Release:
         "The next release that includes this change replaces this build too.\n"
     )
 
-    build = int(match["build"] or match["beta"])
-    expected = max((*facts.builds, *facts.named), default=0) + 1
-    if build != expected:
-        kind = f"alpha for #{match['issue']}" if match["issue"] else f"beta of {base}"
-        raise ReleaseError(f"{tag}: the next {kind} is number {expected}")
-
-    if match["beta"]:
-        if not facts.on_main:
-            raise ReleaseError(f"{tag} is not on main: a beta is built from main only")
-        notes = (
-            f"A preview of {base}, built from `main`: everything in it is merged, but it is not released yet.\n\n"
-            + install
-            + f"\n**Changes since v{latest}:** {REPO}/compare/v{latest}...{tag}\n"
-        )
-        return Release(version, True, notes, "")
-
     issue = match["issue"]
+    expected = max((*facts.builds, *facts.named), default=0) + 1
+    if int(match["build"]) != expected:
+        raise ReleaseError(f"{tag}: the next alpha for #{issue} is number {expected}")
     if facts.on_main:
-        raise ReleaseError(f"{tag} is on main: an alpha is built from the fix's unmerged branch; main gets a beta")
+        raise ReleaseError(
+            f"{tag} is on main: an alpha is built from the fix's unmerged branch; main is released as stable only"
+        )
     if facts.tooling:
         raise ReleaseError(
             f"{tag}: release tooling differs from main ({', '.join(facts.tooling)}); "
@@ -202,12 +190,9 @@ def repo_facts(tag: str, cwd: Path = ROOT, thread=thread_text) -> Facts:
     latest = max(releases, key=numbers, default=None)
     builds: tuple[int, ...] = ()
     named: tuple[int, ...] = ()
-    if match := TAG.fullmatch(tag):
-        if match["issue"]:
-            same = re.compile(rf"v{NUM}\.{NUM}\.{NUM}-alpha\.{match['issue']}\.({POS})")
-            named = named_alphas(thread(match["issue"]), match["issue"])
-        else:
-            same = re.compile(rf"v{re.escape(match['base'])}-beta\.({POS})")
+    if (match := TAG.fullmatch(tag)) and match["issue"]:
+        same = re.compile(rf"v{NUM}\.{NUM}\.{NUM}-alpha\.{match['issue']}\.({POS})")
+        named = named_alphas(thread(match["issue"]), match["issue"])
         builds = tuple(int(m.group(1)) for t in tags if t != tag and (m := same.fullmatch(t)))
     tooling = git(cwd, "diff", "--name-only", "origin/main", "HEAD", "--", *TOOLING)
     if tooling.returncode != 0:
