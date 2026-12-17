@@ -23,7 +23,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = "src/spoolman_for_orcaslicer"
 ORCA_BOUND = frozenset({f"{PACKAGE}/{m}.py" for m in ("app", "plugin", "orca_host", "log")})
-COVERAGE = "coverage==7.6.10"
+COVERAGE = "coverage==7.18.0"
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 
 
