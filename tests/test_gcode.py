@@ -18,6 +18,7 @@ from spoolman_for_orcaslicer.gcode import (
     grams_by_tool,
     likeliest_spool,
     option_in_gcode,
+    read_gcode,
     split_list,
     spools_by_tool,
 )
@@ -152,6 +153,23 @@ class EstimateBooking(unittest.TestCase):
         # Only the filaments the print uses, named by the header's 1-based slots.
         self.assertEqual(grams_by_tool(["; filament: 3\n", "; filament used [g] = 2.5\n"], 3), {2: 2.5})
         self.assertEqual(grams_by_tool(["; filament used [g] = 1, 2\n"], 3), {})
+        self.assertEqual(grams_by_tool(["; filament used [g] = 1.2, n/a\n"], 2), {})  # unreadable: nothing booked
+
+    def test_per_filament_option_shapes(self):
+        self.assertEqual(split_list(None), [])
+        self.assertEqual(split_list('["SPOOLMAN_3", "GFL99"]'), ["SPOOLMAN_3", "GFL99"])
+        self.assertEqual(split_list("[not json"), ["[not json"])
+        self.assertEqual(split_list(""), [])
+        self.assertEqual(split_list(7), ["7"])
+
+    def test_gcode_read_keeps_line_endings_and_odd_bytes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "print.gcode"
+            path.write_bytes(b"G1 X1\r\n; \xff\nG1 X2")
+            lines = read_gcode(path)
+            self.assertEqual(lines[0], "G1 X1\r\n")
+            self.assertEqual(lines[2], "G1 X2")
+            self.assertEqual(lines[1].encode("utf-8", "surrogateescape"), b"; \xff\n")
 
     def test_books_each_spool_once(self):
         booked = self.book(["G1 X1\n", *self.FOOTER], ["SPOOLMAN_S16", "SPOOLMAN_7"])
