@@ -9,10 +9,10 @@ from pathlib import Path
 
 from spoolman_for_orcaslicer.config import DEFAULT_MACRO, OURS, SHARE_FIELD
 from spoolman_for_orcaslicer.gcode import add_active_spool_to_file, split_list, spools_by_tool
-from spoolman_for_orcaslicer.naming import Target, filament_preset_name, spool_preset_name, unique_names
+from spoolman_for_orcaslicer.naming import Target, filament_preset_name, spool_preset_name, targets_for, unique_names
 from spoolman_for_orcaslicer.presets import filament_folder, preset_path, read_info
 from spoolman_for_orcaslicer.spoolman import Spoolman, SpoolmanError
-from spoolman_for_orcaslicer.sync import Syncer, upgrade_state
+from spoolman_for_orcaslicer.sync import Report, Syncer, upgrade_state
 from spoolman_for_orcaslicer.values import canonical
 
 from .helpers import GCODE, Base, FakeSpoolman, catalog, filament
@@ -54,6 +54,41 @@ class Generate(Base):
         report = self.syncer().sync()
         self.assertIn("orca_filament_flow_ratio", report.fields_added)
         self.assertEqual(self.syncer().sync().fields_added, [])
+
+    def test_list_values_from_spoolman(self):
+        extra = self.spoolman.data[1]["filament"]["extra"]
+        extra["orca_nozzle_temperature"] = '["230", "235"]'  # one value per extruder
+        extra["orca_filament_retraction_length"] = '["", ""]'  # all empty: no override
+        extra["orca_filament_flow_ratio"] = "null"
+        self.syncer().sync()
+        p = self.profile("Geeetech PLA Marble")
+        self.assertEqual(p["nozzle_temperature"], ["230", "235"])
+        self.assertEqual(p["filament_retraction_length"], "nil")
+        self.assertEqual(p["filament_flow_ratio"], "0.98")  # the system profile's
+
+    def test_material_without_a_system_profile_is_one_error(self):
+        self.spoolman.data[1]["filament"]["material"] = "Unobtainium"
+        report = self.syncer().sync()
+        self.assertEqual(
+            report.errors, ["No OrcaSlicer system profile for material 'Unobtainium' (Geeetech PLA Marble)"]
+        )
+        self.assertEqual(sorted(report.created), ["Keleidi TPU 95A white", "SUNLU pla matte white"])
+        self.assertIn("Errors:\n  No OrcaSlicer system profile", report.summary())
+
+    def test_deleted_preset_is_written_again(self):
+        self.syncer().sync()
+        (self.files / "Geeetech PLA Marble.json").unlink()
+        self.assertEqual(self.syncer().sync().created, ["Geeetech PLA Marble"])
+
+    def test_deleted_preset_comes_back_under_its_new_name(self):
+        self.syncer().sync()
+        (self.files / "Geeetech PLA Marble.json").unlink()
+        self.spoolman.data[1]["filament"]["name"] = "Geeetech PLA Marble Grey"
+        report = self.syncer().sync()  # nothing to rename: the new name needs no running app
+        self.assertEqual(report.created, ["Geeetech PLA Marble Grey"])
+        self.assertEqual(report.stale, 0)
+        self.assertTrue((self.files / "Geeetech PLA Marble Grey.json").exists())
+        self.assertEqual(self.syncer().sync().changed, False)
 
 
 class OrcaEdits(Base):
@@ -100,6 +135,14 @@ class OrcaEdits(Base):
         report = self.syncer().sync()
         self.assertEqual(report.updated, ["Geeetech PLA Marble"])
         self.assertEqual(self.profile("Geeetech PLA Marble")["filament_flow_ratio"], ["0.9"])
+
+    def test_edit_of_a_setting_spoolman_does_not_hold_stays_in_the_preset(self):
+        self.syncer().sync()
+        self.orca_saves("Geeetech PLA Marble", filament_start_gcode="; my start")
+        report = self.syncer().sync()
+        self.assertEqual((report.pushed, self.spoolman.patches), ([], []))
+        self.assertEqual(self.profile("Geeetech PLA Marble")["filament_start_gcode"], ["; my start"])
+        self.assertEqual(self.syncer().push_saved("Geeetech PLA Marble").pushed, [])
 
 
 class Retraction(OrcaEdits):
@@ -215,6 +258,17 @@ class OrcaCloud(Base):
         self.assertFalse((self.files / f"{self.NAME}.json").exists())
         self.assertEqual(read_info(self.files / f"{self.NAME}.info")["sync_info"], "delete")
 
+    def test_removed_profile_the_app_deleted_needs_no_restart(self):
+        self.syncer().sync()
+        deleted = []
+        syncer = self.syncer()
+        syncer.delete_live = lambda name: deleted.append(name) or True
+        self.spoolman.data[1]["archived"] = True
+        report = syncer.sync(live=True)
+        self.assertEqual((deleted, report.removed, report.loaded), ([self.NAME], [self.NAME], [self.NAME]))
+        self.assertFalse(report.needs_restart)
+        self.assertNotIn("Restart", report.summary())
+
     def test_removed_profile_written_back_by_orca_is_removed_again(self):
         self.syncer().sync()
         self.spoolman.data[1]["archived"] = True
@@ -267,6 +321,40 @@ class Security(Base):
         report = self.syncer().sync()
         self.assertEqual(json.loads(mine.read_text())["name"], "mine")
         self.assertTrue(any("not a Spoolman one" in e for e in report.errors))
+
+    def known(self):
+        return json.loads(self.state.read_text())
+
+    def test_unsafe_name_in_the_state_is_refused_and_kept(self):
+        self.syncer().sync()
+        state = self.known()
+        state["2"]["name"] = "../../escape"
+        self.state.write_text(json.dumps(state))
+        report = self.syncer().sync()
+        self.assertEqual(report.errors, ["Refusing unsafe preset name '../../escape'"])
+        self.assertEqual(self.known()["2"], state["2"])
+        self.assertFalse((self.profiles.parent / "escape.json").exists())
+        self.assertEqual((report.created, report.removed), ([], []))
+
+    def test_state_naming_a_preset_the_user_took_over_leaves_it_alone(self):
+        self.syncer().sync()
+        before = self.known()["2"]
+        mine = self.files / "Geeetech PLA Marble.json"
+        mine.write_text('{"name": "mine", "inherits": ""}')  # the user replaced the file with their own
+        self.spoolman.data[1]["filament"]["extra"]["orca_filament_flow_ratio"] = '"0.9"'
+        report = self.syncer().sync()
+        self.assertEqual(json.loads(mine.read_text()), {"name": "mine", "inherits": ""})
+        self.assertTrue(any("not a Spoolman one" in e for e in report.errors))
+        self.assertEqual((report.pushed, self.spoolman.patches), ([], []))
+        self.assertEqual(self.known()["2"], before)
+
+    def test_broken_state_entries_are_skipped(self):
+        self.syncer().sync()
+        state = self.known()
+        state.update({"77": {"removed": True}, "78": {"name": "../../escape"}, "79": {"note": "no name"}})
+        self.state.write_text(json.dumps(state))
+        report = self.syncer().sync()
+        self.assertEqual((report.errors, report.removed, report.changed), ([], [], False))
 
     def test_credentials_are_sent_but_never_shown(self):
         client = Spoolman("https://me:s3cret@spoolman.test:7912")
@@ -378,6 +466,10 @@ class SpoolProfiles(Base):
         self.assertEqual(self.profile("JAYO PLA+ Red #18 · 1100 g")["filament_id"], "SPOOLMAN_S18")
         self.assertTrue((self.files / "JAYO PLA+ Black · 550 g.json").exists())
         self.assertEqual(self.syncer().sync(live=True).renamed, [])
+
+    def test_archived_spool_or_one_without_filament_gets_no_preset(self):
+        spools = [{"id": 1, "archived": True, "filament": {"id": 7}}, {"id": 2, "filament": {}}, {"id": 3}]
+        self.assertEqual(targets_for(spools, True, set()), [])
 
     def test_system_preset_name_is_not_taken(self):
         targets = unique_names([Target("3", "Generic PLA", "SPOOLMAN_3", {}, [])], {"Generic PLA"})
@@ -539,12 +631,43 @@ class OrcaFolders(Base):
         self.assertEqual(json.loads(mine.read_text())["name"], "mine")
         self.assertTrue(any("not a Spoolman one" in e for e in report.errors))
 
+    def test_users_base_preset_is_kept_over_a_stray_copy_of_ours(self):
+        self.files.mkdir(parents=True)
+        mine = self.files / f"{self.NAME}.json"
+        mine.write_text('{"name": "mine", "inherits": ""}')
+        stray = self.stray({"name": self.NAME, "filament_id": "SPOOLMAN_2"}, age=0)
+        report = self.syncer().sync()
+        self.assertEqual(json.loads(mine.read_text()), {"name": "mine", "inherits": ""})
+        self.assertEqual(json.loads(stray.read_text()), {"name": self.NAME, "filament_id": "SPOOLMAN_2"})
+        self.assertTrue(any("not a Spoolman one" in e for e in report.errors))
+
     def test_filament_folder_of_any_user_preset(self):
         user = Path("/data/user/u1")
         self.assertEqual(filament_folder(str(user / "filament" / "X.json"), None), user / "filament")
         self.assertEqual(filament_folder(str(user / "filament" / "base" / "X.json"), None), user / "filament")
         self.assertEqual(filament_folder(str(user / "machine" / "base" / "P.json"), "filament"), user / "filament")
         self.assertEqual(filament_folder(str(user / "process" / "Q.json"), "filament"), user / "filament")
+
+
+class Summary(unittest.TestCase):
+    def test_nothing_to_report(self):
+        self.assertEqual(Report().summary(), "Your Spoolman presets are up to date.")
+        self.assertEqual(Report(stale=2, loaded=["A"]).summary(), "Your Spoolman presets are up to date.")
+
+    def test_changes_not_loaded_yet_ask_for_a_restart(self):
+        report = Report(created=["A"], updated=["B"], fields_added=["orca_x"], note="Live updates need 2.6.")
+        self.assertEqual(
+            report.summary(),
+            "Added:\n  A\n\nUpdated:\n  B\n\nNew Spoolman fields:\n  orca_x\n\n"
+            "Restart OrcaSlicer to load the changes.\nLive updates need 2.6.",
+        )
+
+    def test_changes_already_loaded_need_no_restart(self):
+        report = Report(renamed=["A → B"], removed=["C"], loaded=["B", "C"], pushed=["B: nozzle_temperature"])
+        self.assertEqual(
+            report.summary(), "Renamed:\n  A → B\n\nRemoved:\n  C\n\nSaved to Spoolman:\n  B: nozzle_temperature"
+        )
+        self.assertEqual(Report(errors=["E"]).summary(), "Errors:\n  E")
 
 
 class Upgrade(unittest.TestCase):
