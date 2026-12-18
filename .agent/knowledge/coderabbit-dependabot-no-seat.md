@@ -1,7 +1,8 @@
 # CodeRabbit can't review Dependabot pull requests here
 
 Dependabot has no CodeRabbit review seat on this repository, so the gate's review request on a
-Dependabot pull request is refused, and every Dependabot bump goes the supersede route
+Dependabot pull request is refused. A bump we mean to land therefore goes the supersede route; one
+that is red locally can still be fixed on a new branch or closed with a reason
 (`.agent/oss/topics/external-prs.md#dependabot`).
 
 Be careful reading the first skip comment. When Dependabot opens the pull request, CodeRabbit's
