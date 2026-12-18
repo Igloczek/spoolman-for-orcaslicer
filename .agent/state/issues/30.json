@@ -41,6 +41,14 @@
       "evidence": "main pins codeql-action init and analyze to 536ab0cf, the commit tagged v4.39.7. #31 changed only .github/workflows/codeql.yml and all of its checks passed. On main 7471489, Lint and Test passed, and the CodeQL run is still in progress.",
       "newEvidence": "CodeRabbit skipped the review twice because the bot has no review seat, which is the supersede case in the recorded position. #31 was then merged as 7471489 with the same pin change, and #30 was closed with a link to #31.",
       "replaces": "Accepted: the codeql-action 4.39.7 security bump (GHSA-r4rr-x8p7-qv2x) is a green, safe drop-in. It goes through the CodeRabbit gate on this PR and is squash-merged when the review is clear and checks stay green. It is superseded by our own PR only if CodeRabbit refuses for lack of a bot review seat. CI-only, so it rides along with the next release."
+    },
+    {
+      "at": "2026-12-18T20:45:33Z",
+      "by": "workflow:56acef9f7d3de18bd8c14367598050f4",
+      "text": "Done: CodeRabbit refused this PR because Dependabot has no review seat, so our own PR #31 landed the same codeql-action 4.39.7 pin change on main (7471489), and this PR was closed with a link to it. CodeQL and CI on main 7471489 are green. CI-only, so it rides along with the next release.",
+      "evidence": "main pins codeql-action init and analyze to 536ab0cf, the commit tagged v4.39.7. #31 changed only .github/workflows/codeql.yml, passed the CodeRabbit gate and all checks, and was merged as 7471489. On 7471489, the CodeQL run (50377972782), Lint, Analyze Python and Test (3.10, 3.12, 3.13) all completed successfully.",
+      "newEvidence": "The CodeQL run on main 7471489 (50377972782) has finished with success. That was the one remaining condition in the recorded position ('Done once CodeQL on main finishes green').",
+      "replaces": "Superseded: CodeRabbit refused this PR because Dependabot has no review seat, so our own PR #31 landed the same codeql-action 4.39.7 pin change on main (7471489), and this PR was closed with a link to it. CI-only, so it rides along with the next release. Done once CodeQL on main finishes green."
     }
   ],
   "flags": [],
@@ -91,6 +99,11 @@
       "at": "2026-12-18T20:43:56Z",
       "by": "workflow:56acef9f7d3de18bd8c14367598050f4",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-18T20:45:33Z",
+      "by": "workflow:56acef9f7d3de18bd8c14367598050f4",
+      "action": "position"
     }
   ]
 }
