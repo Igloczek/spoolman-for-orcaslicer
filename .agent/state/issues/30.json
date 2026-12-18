@@ -33,6 +33,14 @@
       "by": "workflow:cb94a0b4e8b07cf639f78249d0023524",
       "text": "Accepted: the codeql-action 4.39.7 security bump (GHSA-r4rr-x8p7-qv2x) is a green, safe drop-in. It goes through the CodeRabbit gate on this PR and is squash-merged when the review is clear and checks stay green. It is superseded by our own PR only if CodeRabbit refuses for lack of a bot review seat. CI-only, so it rides along with the next release.",
       "evidence": "The diff changes only the two codeql-action pins in .github/workflows/codeql.yml, to the commit tagged v4.39.7. The advisory is rated high and affects < 4.39.7, which includes main's current pin (v4.39.5). All GitHub checks pass. CodeRabbit answered the gate's review request with a skip, because the bot author has no review seat. That is the case in which our own PR supersedes this one."
+    },
+    {
+      "at": "2026-12-18T20:08:59Z",
+      "by": "workflow:1d4f9057f6dd6257f88c2fe2d969e315",
+      "text": "Superseded: CodeRabbit refused this PR because Dependabot has no review seat, so our own PR #31 landed the same codeql-action 4.39.7 pin change on main (7471489), and this PR was closed with a link to it. CI-only, so it rides along with the next release. Done once CodeQL on main finishes green.",
+      "evidence": "main pins codeql-action init and analyze to 536ab0cf, the commit tagged v4.39.7. #31 changed only .github/workflows/codeql.yml and all of its checks passed. On main 7471489, Lint and Test passed, and the CodeQL run is still in progress.",
+      "newEvidence": "CodeRabbit skipped the review twice because the bot has no review seat, which is the supersede case in the recorded position. #31 was then merged as 7471489 with the same pin change, and #30 was closed with a link to #31.",
+      "replaces": "Accepted: the codeql-action 4.39.7 security bump (GHSA-r4rr-x8p7-qv2x) is a green, safe drop-in. It goes through the CodeRabbit gate on this PR and is squash-merged when the review is clear and checks stay green. It is superseded by our own PR only if CodeRabbit refuses for lack of a bot review seat. CI-only, so it rides along with the next release."
     }
   ],
   "flags": [],
@@ -73,6 +81,11 @@
       "at": "2026-12-18T20:05:42Z",
       "by": "workflow:1d4f9057f6dd6257f88c2fe2d969e315",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-18T20:08:59Z",
+      "by": "workflow:1d4f9057f6dd6257f88c2fe2d969e315",
+      "action": "position"
     }
   ]
 }
