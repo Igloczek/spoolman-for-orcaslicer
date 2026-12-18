@@ -21,7 +21,14 @@
       "status": "open"
     }
   ],
-  "positions": [],
+  "positions": [
+    {
+      "at": "2026-12-18T19:44:29Z",
+      "by": "workflow:174e6ca52c6f3d5d6f90434735413871",
+      "text": "Accepted: the codeql-action 4.39.7 security bump (GHSA-r4rr-x8p7-qv2x) is a green, safe drop-in. It goes through the CodeRabbit gate on this PR and is squash-merged when the review is clear and checks stay green. It is superseded by our own PR only if CodeRabbit refuses for lack of a bot review seat. CI-only, so it rides along with the next release.",
+      "evidence": "The diff changes only the two codeql-action pins in .github/workflows/codeql.yml, to the commit tagged v4.39.7. The advisory is rated high and affects < 4.39.7, which includes main's current pin (v4.39.5). All GitHub checks pass and scripts/verify passes on the head. CodeRabbit's skip comes from the repository's auto_review: false setting, and the gate's explicit review request has not been sent yet."
+    }
+  ],
   "flags": [],
   "comments": [],
   "closed": null,
@@ -40,6 +47,11 @@
       "at": "2026-12-18T19:40:19Z",
       "by": "workflow:174e6ca52c6f3d5d6f90434735413871",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-18T19:44:29Z",
+      "by": "workflow:174e6ca52c6f3d5d6f90434735413871",
+      "action": "position"
     }
   ]
 }
