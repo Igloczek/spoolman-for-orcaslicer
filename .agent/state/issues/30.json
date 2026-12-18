@@ -7,9 +7,9 @@
   "reporter": "dependabot[bot]",
   "affectedUsers": [],
   "owner": {
-    "name": "workflow:1d4f9057f6dd6257f88c2fe2d969e315",
-    "since": "2026-12-18T20:05:42Z",
-    "from": "workflow:cb94a0b4e8b07cf639f78249d0023524"
+    "name": "workflow:56acef9f7d3de18bd8c14367598050f4",
+    "since": "2026-12-18T20:43:56Z",
+    "from": "workflow:1d4f9057f6dd6257f88c2fe2d969e315"
   },
   "resolution": "fix",
   "problem": "Dependabot pull request: bump the codeql-action group (github/codeql-action/init and github/codeql-action/analyze) from 4.39.5 to 4.39.7 in .github/workflows/codeql.yml. 4.39.7 is a security release for advisory GHSA-r4rr-x8p7-qv2x (token exposure in codeql-action/init).",
@@ -86,6 +86,11 @@
       "at": "2026-12-18T20:08:59Z",
       "by": "workflow:1d4f9057f6dd6257f88c2fe2d969e315",
       "action": "position"
+    },
+    {
+      "at": "2026-12-18T20:43:56Z",
+      "by": "workflow:56acef9f7d3de18bd8c14367598050f4",
+      "action": "claim"
     }
   ]
 }
