@@ -326,12 +326,21 @@ class OrcaCloud(Base):
         if base_info:
             write_info(base.with_suffix(".info"), base_info)
         adopt_stray_presets(self.files.parent)
-        self.assertEqual((stray.exists(), stray.with_suffix(".info").exists()), (False, False))
+        self.assertFalse(stray.exists())
+        self.left = read_info(stray.with_suffix(".info"))
         return read_info(base.with_suffix(".info"))
 
     def test_a_moved_preset_keeps_its_own_cloud_copy(self):
         info = self.adopt({"setting_id": "PROOT"}, {"setting_id": "PGONE", "sync_info": "delete"}, base_preset=False)
         self.assertEqual((info["setting_id"], info["sync_info"]), ("PROOT", ""))
+        self.assertEqual(self.left, {})
+
+    def test_a_second_cloud_copy_is_deleted(self):
+        info = self.adopt({"setting_id": "PROOT"}, {"setting_id": "PBASE"}, base_preset=True)
+        self.assertEqual(info["setting_id"], "PBASE")
+        self.assertEqual((self.left["setting_id"], self.left["sync_info"]), ("PROOT", "delete"))
+        self.adopt({"setting_id": "PBASE"}, {"setting_id": "PBASE"}, base_preset=True)
+        self.assertEqual(self.left, {})  # the same copy: it stays
 
     def test_a_newer_preset_that_gets_the_cloud_copy_is_uploaded(self):
         info = self.adopt({"setting_id": "PROOT"}, None, base_preset=True)

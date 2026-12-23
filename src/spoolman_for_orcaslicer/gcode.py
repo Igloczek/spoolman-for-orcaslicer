@@ -240,7 +240,8 @@ def book_estimate(
     The ledger has each tool before its request goes out, as <fingerprint>:<tool>?<spool>, and without
     the ?<spool> once it is booked. When booking stops halfway, or an answer gets lost, the next export of
     the same G-code books only the tools that certainly aren't booked and names those that may be."""
-    if not any(spool_of_preset(i) is not None or filament_of_preset(i) is not None for i in filament_ids):
+    tools = [t for t, i in enumerate(filament_ids) if (spool_of_preset(i), filament_of_preset(i)) != (None, None)]
+    if not tools:
         return []
     now = time.time() if now is None else now
     ledger = {
@@ -297,10 +298,11 @@ def book_estimate(
         raise BookedInPartError(f"{error}{todo}{booked_list('Booked before that', booked)}") from error
     ours = {key: at for key, at in ledger.items() if key.startswith(f"{fingerprint}:")}
     done = {key: at for key, at in ledger.items() if key not in ours}
-    if earlier:  # said once; a tool that couldn't be tried now still can be
-        done.update({key.partition("?")[0]: at for key, at in ours.items()})
-    else:
+    tried = {key.partition("?")[0]: at for key, at in ours.items()}  # an unconfirmed one is reported once
+    if all(f"{fingerprint}:{tool}" in tried for tool in tools if grams.get(tool)):
         done[fingerprint] = now
+    else:  # a filament without a spool now may have one at the next export
+        done.update(tried)
     failed = save_error(ledger_path, done)
     if failed:
         log(f"couldn't tidy up the list of booked prints: {failed}")

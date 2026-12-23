@@ -240,6 +240,26 @@ class EstimateBooking(unittest.TestCase):
         self.assertEqual(self.book(self.FOOTER, both), [(1, 17, 0.40)])
         self.assertEqual(self.book(self.FOOTER, both), [])
 
+    def test_a_print_is_done_only_when_every_spool_was_tried(self):
+        blue = filament(8, "SUNLU", "Blue", "PETG")
+        red, last = self.spoolman.data[1], {"id": 18, "archived": False, "remaining_weight": 90.0, "filament": blue}
+        both = ["SPOOLMAN_7", "SPOOLMAN_8"]
+        for stopped in (True, False):
+            with self.subTest(stopped=stopped):
+                self.ledger.unlink(missing_ok=True)
+                self.spoolman.uses = []
+                self.spoolman.data = [red]  # filament 8 has no spool for now
+                if stopped:
+                    self.stopped_in_the_first(both)
+                    with self.assertRaises(BookedInPartError):
+                        self.book(self.FOOTER, both)
+                else:
+                    self.assertEqual(self.book(self.FOOTER, both), [(0, 17, 1.23)])
+                self.assertEqual(self.book(self.FOOTER, both), [])
+                self.spoolman.data = [red, last]
+                self.assertEqual(self.book(self.FOOTER, both), [(1, 18, 0.40)])
+                self.assertEqual(self.book(self.FOOTER, both), [])
+
     def booking_fails(self, spool, error, ids=("SPOOLMAN_S16", "SPOOLMAN_S17")):
         """The message of a booking whose request for `spool` ends in `error`."""
         use = self.spoolman.use

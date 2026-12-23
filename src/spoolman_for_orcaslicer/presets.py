@@ -223,8 +223,9 @@ def adopt_stray_presets(folder: Path) -> list[str]:
         if newer:
             save_preset(target, data)  # marks a cloud copy for upload
             replaced.append(stray.stem)
-        info.unlink(missing_ok=True)
-        stray.unlink()
+        if read_info(info).get("setting_id") == read_info(target_info).get("setting_id"):
+            info.unlink(missing_ok=True)
+        remove_preset(stray)  # and a second cloud copy of it, if it has one
     return replaced
 
 
