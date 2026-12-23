@@ -2,7 +2,7 @@
 
 **Decision (maintainer, 2026-12-13):** the rules for issues, pull requests, triage, reporter comms, alphas, releases, closing, pruning, security, dependencies, memory and the council moved out of this repository's `AGENTS.md` and `.github/triage.md` into the shared playbook (`Igloczek/oss-autopilot`), vendored byte for byte as `.agent/oss/` and never edited here. The project's values are in `.agent/oss.json` (channel `py-asset`, asset `spoolman_for_orcaslicer.py`, `scripts/verify`, the guard, the release, alpha and prune commands, the FAQ answers); `docs/FAQ.md` is generated from it. `AGENTS.md` keeps only this project's map (scope, public API, build and test, project rules) and `.github/triage.md` only its triage facts. Where they differ from the playbook, the playbook wins.
 
-**Why:** the same rules were copied into every one of the maintainer's projects and drifted; comments posted by many threads repeated install steps and changed positions. The playbook posts only through the issue workflow and its gate (`.agent/oss/bin/oss_issue.py`), with replies that link the FAQ.
+**Why:** the same rules were copied into every one of the maintainer's projects and drifted; comments posted by many threads repeated install steps and changed positions. The playbook posts only through the issue workflow and its gate (`.agent/oss/bin/oss_issue.ts`), with replies that link the FAQ.
 
 **What came with it here:**
 - **Regression guard** (`python3 scripts/guard.py [<base>]`, run before every alpha and stable release): the real-path tests, plus every line of `src/` changed since the base run by a test. Lines in `app`, `plugin`, `orca_host` and `log` need OrcaSlicer and can't run in tests: they pass only with `ORCA_CHECKED` naming where the live check is recorded.
