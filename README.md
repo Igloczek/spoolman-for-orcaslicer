@@ -119,7 +119,7 @@ build** (see below).
 | Spool presets with grams, settings sync, booking prints | ✅ | ✅ |
 | New, changed and renamed presets without a restart | ❌ restart after a sync | ✅ |
 | Grams in the names kept current while OrcaSlicer runs | ❌ updated at startup | ✅ |
-| Spoolman tab | ❌ | ✅ |
+| Spoolman tab | ✅ | ✅ |
 
 > **Status: 0.x, a preview.** Everything above works on today's 2.6 nightly.
 > Version 1.0.0 comes once OrcaSlicer 2.6 is released and every feature is
