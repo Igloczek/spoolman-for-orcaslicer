@@ -10,7 +10,8 @@ from pathlib import Path
 from typing import Any
 
 from .config import BOOKED_DAYS, DEFAULT_MACRO, ID_PREFIX
-from .files import read_json, write_json
+from .files import read_own_json, write_json
+from .log import log
 from .naming import share_key
 from .spoolman import Spoolman, SpoolmanError
 from .values import is_finite
@@ -243,7 +244,7 @@ def book_estimate(
     now = time.time() if now is None else now
     ledger = {
         k: v
-        for k, v in (read_json(ledger_path) or {}).items()
+        for k, v in (read_own_json(ledger_path) or {}).items()
         if isinstance(v, (int, float)) and now - v < BOOKED_DAYS * 86400
     }
     fingerprint = gcode_fingerprint(lines)
@@ -260,29 +261,43 @@ def book_estimate(
         if part in ledger:
             continue
         ledger[part] = now
-        write_json(ledger_path, ledger)
+        use = f"{grams[tool]:.1f} g to spool {spools[tool]}"
+        todo = ""
         try:
+            write_json(ledger_path, ledger)
             spoolman.use(spools[tool], grams[tool])
+        except OSError as exc:  # the save failed, nothing was sent
+            error = exc
         except SpoolmanError as exc:
+            error = exc
             if exc.refused:
                 del ledger[part]
-                write_json(ledger_path, ledger)
-            if booked or not exc.refused:
-                raise BookedInPartError(in_part(exc, spools[tool], grams[tool], booked)) from exc
-            raise
-        booked.append((tool, spools[tool], grams[tool]))
-    write_json(ledger_path, {**{k: v for k, v in ledger.items() if k not in parts.values()}, fingerprint: now})
+                failed = save_error(ledger_path, ledger)
+                if failed:
+                    todo = f". Book {use} in Spoolman yourself: the next export will skip it ({failed})"
+            else:
+                todo = f". Check spool {spools[tool]} in Spoolman: its {grams[tool]:.1f} g may be booked or not"
+        else:
+            booked.append((tool, spools[tool], grams[tool]))
+            continue
+        if not booked and not todo:
+            raise error
+        before = ", ".join(f"{g:.1f} g to spool {s}" for _, s, g in booked)
+        raise BookedInPartError(f"{error}{todo}" + (f". Booked before that: {before}" if before else "")) from error
+    # The entries of the tools stay when this fails, and say the same.
+    done = {**{k: v for k, v in ledger.items() if k not in parts.values()}, fingerprint: now}
+    failed = save_error(ledger_path, done)
+    if failed:
+        log(f"couldn't tidy up the list of booked prints: {failed}")
     return booked
 
 
-def in_part(exc: SpoolmanError, spool: int, grams: float, booked: list[tuple[int, int, float]]) -> str:
-    """What the user has to know when booking stopped at this spool."""
-    text = str(exc)
-    if not exc.refused:
-        text += f". Check spool {spool} in Spoolman: its {grams:.1f} g may be booked or not"
-    if booked:
-        text += ". Booked before that: " + ", ".join(f"{g:.1f} g to spool {s}" for _, s, g in booked)
-    return text
+def save_error(path: Path, data: dict) -> OSError | None:
+    try:
+        write_json(path, data)
+    except OSError as exc:
+        return exc
+    return None
 
 
 def read_gcode(path: Path) -> list[str]:

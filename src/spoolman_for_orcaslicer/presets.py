@@ -8,7 +8,7 @@ from typing import Any
 
 from .catalog import Catalog, closest_system_profile
 from .config import EXTRA_PREFIX, ID_PREFIX, NOT_COPIED, OURS, PERCENTS, PLATE_TEMPS, SYNCED
-from .files import read_json, write_json
+from .files import legacy_encoding, read_json, write_json
 from .naming import material_of, vendor_of, without_plus
 from .spoolman import SpoolmanError
 from .values import as_setting, canonical, decode_extra
@@ -112,13 +112,15 @@ def read_info(path: Path) -> dict[str, str]:
 
 
 def write_info(path: Path, info: dict[str, str]) -> None:
-    path.write_text(
+    tmp = path.with_name(path.name + ".tmp")  # half a file would lose the setting_id, the link to the cloud copy
+    tmp.write_text(
         "".join(
             f"{k} = {info.get(k, '')}\n" for k in ("sync_info", "user_id", "setting_id", "base_id", "updated_time")
         ),
         encoding="utf-8",
         errors="surrogateescape",
     )
+    tmp.replace(path)
 
 
 # OrcaSlicer keeps a user preset without a parent (every preset of this plugin) in this subfolder of
@@ -136,11 +138,23 @@ def preset_path(folder: Path, name: str) -> Path:
     return path
 
 
+def read_preset(path: Path) -> dict | None:
+    """A preset file. OrcaSlicer's and ours are UTF-8; one 0.2.1 wrote is in the system's encoding,
+    which shows in the name: a preset has the name of its file."""
+    data = read_json(path)
+    if data is not None and data.get("name") == path.stem:
+        return data
+    legacy = read_json(path, legacy_encoding())
+    if legacy is not None and (data is None or legacy.get("name") == path.stem):
+        return legacy
+    return data
+
+
 def written_by_us(path: Path) -> bool:
     """True for a missing file or one this plugin wrote; never a preset the user made."""
     if not path.exists():
         return True
-    data = read_json(path)
+    data = read_preset(path)
     return isinstance(data, dict) and str(data.get("filament_id", "")).startswith(ID_PREFIX)
 
 
@@ -168,7 +182,7 @@ def adopt_stray_presets(folder: Path) -> list[str]:
     copy was replaced: OrcaSlicer has to load them again."""
     replaced = []
     for stray in sorted(folder.glob("*.json")):
-        data = read_json(stray)
+        data = read_preset(stray)
         if not (isinstance(data, dict) and str(data.get("filament_id", "")).startswith(ID_PREFIX)):
             continue  # the user's own preset
         target = folder / BASE_FOLDER / stray.name

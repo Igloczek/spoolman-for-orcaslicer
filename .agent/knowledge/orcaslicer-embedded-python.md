@@ -18,7 +18,11 @@ Read in OrcaSlicer's source at v2.5.4 on 2026-12-23 (not run on Windows).
   so `log()` escapes what the stream can't hold and never raises.
 
 Up to 0.2.1 the plugin wrote its presets, `state.json`, settings and `booked.json` in the system's
-encoding. `read_json` falls back to it for a file that isn't UTF-8 (else `is_ours` would take our own
-preset for the user's), and the sync writes such a preset again as UTF-8 even when nothing changed,
-because OrcaSlicer can't read it. `write_json` escapes everything beyond ASCII, so 0.2.1 still reads the
-files after a downgrade.
+encoding. Valid UTF-8 doesn't prove a file is UTF-8: `ﾂｷ` in cp932 has the bytes of `·`.
+
+- **Files only the plugin writes** (`read_own_json`): `write_json` escapes everything beyond ASCII, so any
+  other character comes from 0.2.1 and the system's encoding goes first. 0.2.1 still reads these files after
+  a downgrade. Never write them with `ensure_ascii=False`.
+- **Presets** (`read_preset`): OrcaSlicer rewrites them as UTF-8, so the name decides, which is always the
+  file's name. The sync writes a preset that isn't proper UTF-8 again even when nothing changed, because
+  OrcaSlicer can't read it.

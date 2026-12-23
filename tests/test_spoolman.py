@@ -180,9 +180,10 @@ class HostileAnswers(unittest.TestCase):
     def test_answers_of_another_shape(self):
         filament = {"id": 1, "name": "Black"}
         shapes = [7, True, {"detail": "no"}, [1], [{"id": "x"}], [{"filament": filament}], [{"id": 1, "filament": [1]}]]
+        shapes += [[{"id": 1}], [{"id": 1, "filament": {"name": "no id"}}], [{"id": 1, "filament": []}]]
         shapes += [
             [{"id": 1, "filament": {**filament, **wrong}}]
-            for wrong in ({"vendor": "JAYO"}, {"extra": [1]}, {"name": 5})
+            for wrong in ({"vendor": "JAYO"}, {"vendor": []}, {"extra": [1]}, {"extra": 0}, {"name": 5}, {"name": 0})
         ]
         for shape in shapes:
             with self.subTest(shape=shape), self.assertRaisesRegex(SpoolmanError, "unexpected answer"):

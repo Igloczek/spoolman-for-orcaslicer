@@ -6,7 +6,9 @@ from pathlib import Path
 from typing import ClassVar
 from unittest import mock
 
+import spoolman_for_orcaslicer.gcode as gcode_module
 from spoolman_for_orcaslicer.config import DEFAULT_MACRO
+from spoolman_for_orcaslicer.files import write_json
 from spoolman_for_orcaslicer.gcode import (
     BLOCK_BEGIN,
     BLOCK_END,
@@ -224,6 +226,39 @@ class EstimateBooking(unittest.TestCase):
         with self.assertRaises(OSError):
             self.book(self.FOOTER, ["SPOOLMAN_S16", "SPOOLMAN_S17"])
         self.assertFalse(hasattr(self.spoolman, "uses"))
+
+    def ledger_fails_at(self, write):
+        """The ledger's `write`-th save fails."""
+        saves = []
+
+        def save(path, data):
+            saves.append(path)
+            if len(saves) == write:
+                raise OSError("disk full")
+            write_json(path, data)
+
+        return mock.patch.object(gcode_module, "write_json", save)
+
+    def test_a_ledger_that_stops_saving_names_what_is_booked(self):
+        with self.ledger_fails_at(2), self.assertRaises(BookedInPartError) as caught:
+            self.book(self.FOOTER, ["SPOOLMAN_S16", "SPOOLMAN_S17"])
+        self.assertEqual(str(caught.exception), "disk full. Booked before that: 1.2 g to spool 16")
+        self.assertEqual(self.book(self.FOOTER, ["SPOOLMAN_S16", "SPOOLMAN_S17"]), [(1, 17, 0.40)])
+
+    def test_everything_booked_is_a_success_even_when_the_last_save_fails(self):
+        with self.ledger_fails_at(3):
+            self.assertEqual(len(self.book(self.FOOTER, ["SPOOLMAN_S16", "SPOOLMAN_S17"])), 2)
+        self.assertEqual(self.book(self.FOOTER, ["SPOOLMAN_S16", "SPOOLMAN_S17"]), [])
+        self.assertEqual(len(self.spoolman.uses), 2)
+
+    def test_a_refused_spool_the_ledger_keeps_has_to_be_booked_by_hand(self):
+        with self.ledger_fails_at(2):
+            error = self.booking_fails(16, SpoolmanError("HTTP 404", refused=True))
+        self.assertIsInstance(error, BookedInPartError)
+        self.assertEqual(
+            str(error),
+            "HTTP 404. Book 1.2 g to spool 16 in Spoolman yourself: the next export will skip it (disk full)",
+        )
 
     def test_a_weight_that_is_no_number_books_nothing(self):
         # Booking only the other spool would pass for the whole print.

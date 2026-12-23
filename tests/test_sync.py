@@ -268,6 +268,24 @@ class OrcaCloud(Base):
         self.assertIn(self.NAME, self.syncer().sync().updated)
         self.assertEqual(read_info(self.files / f"{self.NAME}.info")["sync_info"], "update")
 
+    def test_a_half_written_info_file_does_not_lose_the_cloud_copy(self):
+        self.syncer().sync()
+        self.uploaded()
+        write_text = Path.write_text
+
+        def stops_halfway(path, text, **options):
+            if ".info" in path.name:
+                write_text(path, text[:5], **options)
+                raise KeyboardInterrupt
+            return write_text(path, text, **options)
+
+        self.spoolman.data[1]["filament"]["density"] = 1.3
+        with mock.patch.object(Path, "write_text", stops_halfway), self.assertRaises(KeyboardInterrupt):
+            self.syncer().sync()
+        self.syncer().sync()
+        info = read_info(self.files / f"{self.NAME}.info")
+        self.assertEqual((info["sync_info"], info["setting_id"]), ("update", "PCLOUD"))
+
     def test_removed_uploaded_profile_is_deleted_from_cloud(self):
         self.syncer().sync()
         self.uploaded()
@@ -720,10 +738,10 @@ class Encoding(SpoolProfiles):
 
     NAME = "JAYO PLA+ Black · 550 g"
 
-    def as_written_by_0_2_1(self):
+    def as_written_by_0_2_1(self, encoding="cp1252"):
         for path in (self.state, *self.files.iterdir()):
             data = json.loads(path.read_text(encoding="utf-8"))
-            path.write_bytes(json.dumps(data, indent=4, ensure_ascii=False).encode("cp1252"))
+            path.write_bytes(json.dumps(data, indent=4, ensure_ascii=False).encode(encoding))
 
     def on_windows(self):
         return mock.patch("locale.getencoding", return_value="cp1252", create=True)
@@ -787,6 +805,24 @@ class Encoding(SpoolProfiles):
         with self.on_windows():
             self.syncer().sync()
         self.assertIn((4, {"orca_profile": '"JAYO PLA+"', "orca_filament_flow_ratio": "0.91"}), self.spoolman.patches)
+
+    def test_old_files_that_are_valid_utf8_too_keep_their_name_and_edits(self):
+        # On a Japanese system: the bytes of "ﾂｷ" in cp932 are those of "·" in UTF-8.
+        name = "SUNLU ﾂｷ"
+        self.spoolman.data = [{"id": 1, "archived": False, "filament": filament(1, "SUNLU", "ﾂｷ", "PLA")}]
+        sync = Syncer(self.spoolman, catalog(), self.profiles, self.state, per_spool=False).sync
+        self.assertEqual(sync().created, [name])
+        path = self.files / f"{name}.json"
+        preset = {**json.loads(path.read_text(encoding="utf-8")), "filament_flow_ratio": ["0.91"]}
+        path.write_text(json.dumps(preset), encoding="utf-8")
+        self.as_written_by_0_2_1("cp932")
+        with mock.patch("locale.getencoding", return_value="cp932", create=True):
+            report = sync()
+            self.assertEqual((report.errors, report.updated), ([], [name]))
+            self.assertFalse(sync().changed)
+        saved = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual((saved["name"], saved["filament_flow_ratio"]), (name, ["0.91"]))
+        self.assertEqual(self.spoolman.patches[0][1]["orca_filament_flow_ratio"], "0.91")
 
     def test_a_preset_of_the_users_in_the_old_encoding_is_left_alone(self):
         self.files.mkdir(parents=True)

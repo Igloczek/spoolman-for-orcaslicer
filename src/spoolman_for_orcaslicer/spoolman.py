@@ -77,12 +77,11 @@ def looks_like_spool(item: Any) -> bool:
     """The shape the plugin relies on: ids are numbers, names are text, nested objects are objects."""
     if not isinstance(item, dict) or not isinstance(item.get("id"), int):
         return False
-    filament = item.get("filament") or {}
-    if not isinstance(filament, dict) or not isinstance(filament.get("id", 0), int):
+    filament = item.get("filament")
+    if not isinstance(filament, dict) or not isinstance(filament.get("id"), int):
         return False
-    return all(isinstance(filament.get(key) or {}, dict) for key in ("vendor", "extra")) and all(
-        isinstance(filament.get(key) or "", str) for key in ("name", "material", "color_hex")
-    )
+    kinds = {"vendor": dict, "extra": dict, "name": str, "material": str, "color_hex": str}
+    return all(filament.get(key) is None or isinstance(filament[key], kind) for key, kind in kinds.items())
 
 
 class Spoolman:
