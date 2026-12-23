@@ -16,7 +16,7 @@ from unittest import mock
 from spoolman_for_orcaslicer.booking import book_print
 from spoolman_for_orcaslicer.config import DEFAULTS
 from spoolman_for_orcaslicer.log import log
-from spoolman_for_orcaslicer.spoolman import SpoolmanError
+from spoolman_for_orcaslicer.spoolman import Spoolman, SpoolmanError
 
 from .test_spoolman import RawServer, json_answer
 
@@ -159,7 +159,7 @@ class BookPrint(unittest.TestCase):
         self.assertFalse(self.book("estimate")[0].done)  # booked already
 
     def test_a_booking_that_stops_halfway_is_told_to_the_user(self):
-        lost = mock.patch("spoolman_for_orcaslicer.booking.Spoolman.use", side_effect=SpoolmanError("timed out"))
+        lost = mock.patch.object(Spoolman, "use", side_effect=SpoolmanError("timed out"))
         with lost:
             result, logged = self.book("estimate")
         self.assertFalse(result.done)

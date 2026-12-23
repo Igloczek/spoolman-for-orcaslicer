@@ -10,6 +10,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import spoolman_for_orcaslicer.presets as presets_module
 from spoolman_for_orcaslicer.config import DEFAULT_MACRO, OURS, SHARE_FIELD
 from spoolman_for_orcaslicer.files import read_json
 from spoolman_for_orcaslicer.gcode import add_active_spool_to_file, split_list, spools_by_tool
@@ -260,7 +261,7 @@ class OrcaCloud(Base):
         for broken in ("write_info", "write_json"):
             with (
                 self.subTest(broken=broken),
-                mock.patch(f"spoolman_for_orcaslicer.presets.{broken}", side_effect=KeyboardInterrupt),
+                mock.patch.object(presets_module, broken, side_effect=KeyboardInterrupt),
                 self.assertRaises(KeyboardInterrupt),
             ):
                 self.syncer().sync()
