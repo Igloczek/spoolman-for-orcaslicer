@@ -774,6 +774,12 @@ class Encoding(SpoolProfiles):
         self.assertIn("user_id = ł", (root / "a.info").read_bytes().decode("utf-8"))
         self.assertIn(r"a \u2192 b", done.stdout)
 
+    def test_the_system_encoding_is_not_used_for_the_files_written_now(self):
+        # Looking up a codec can import a module, and OrcaSlicer then asks the user for a permission.
+        self.syncer().sync()
+        with mock.patch("locale.getencoding", side_effect=AssertionError, create=True):
+            self.assertFalse(self.syncer().sync().changed)
+
     def test_0_2_1_can_read_the_files_too(self):
         self.syncer().sync()
         for path in (self.state, *self.files.iterdir()):

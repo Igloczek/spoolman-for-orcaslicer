@@ -8,7 +8,7 @@ from typing import Any
 
 from .catalog import Catalog, closest_system_profile
 from .config import EXTRA_PREFIX, ID_PREFIX, NOT_COPIED, OURS, PERCENTS, PLATE_TEMPS, SYNCED
-from .files import legacy_encoding, read_json, write_json
+from .files import is_ascii, legacy_encoding, read_json, write_json
 from .naming import material_of, vendor_of, without_plus
 from .spoolman import SpoolmanError
 from .values import as_setting, canonical, decode_extra
@@ -142,7 +142,7 @@ def read_preset(path: Path) -> dict | None:
     """A preset file. OrcaSlicer's and ours are UTF-8; one 0.2.1 wrote is in the system's encoding,
     which shows in the name: a preset has the name of its file."""
     data = read_json(path)
-    if data is not None and data.get("name") == path.stem:
+    if (data is not None and data.get("name") == path.stem) or is_ascii(path):
         return data
     legacy = read_json(path, legacy_encoding())
     if legacy is not None and (data is None or legacy.get("name") == path.stem):

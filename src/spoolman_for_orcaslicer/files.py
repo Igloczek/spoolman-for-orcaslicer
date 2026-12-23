@@ -23,10 +23,19 @@ def read_json(path: Path, encoding: str = "utf-8") -> dict | None:
     return data if isinstance(data, dict) else None
 
 
+def is_ascii(path: Path) -> bool:
+    """True for a file that can't be read too. Checked before the system's encoding is used: looking up a codec can
+    import a module, and OrcaSlicer asks the user whether the plugin may do that."""
+    try:
+        return path.read_bytes().isascii()
+    except OSError:
+        return True
+
+
 def read_own_json(path: Path) -> dict | None:
     """A file only the plugin writes: its settings, state or ledger. write_json writes ASCII, so other
     characters come from 0.2.1. Its encoding goes first: such bytes can be valid UTF-8 for other text."""
-    data = read_json(path, legacy_encoding())
+    data = None if is_ascii(path) else read_json(path, legacy_encoding())
     return read_json(path) if data is None else data
 
 

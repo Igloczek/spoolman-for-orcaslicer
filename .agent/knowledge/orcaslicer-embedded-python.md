@@ -23,6 +23,9 @@ encoding. Valid UTF-8 doesn't prove a file is UTF-8: `ﾂｷ` in cp932 has the b
 - **Files only the plugin writes** (`read_own_json`): `write_json` escapes everything beyond ASCII, so any
   other character comes from 0.2.1 and the system's encoding goes first. 0.2.1 still reads these files after
   a downgrade. Never write them with `ensure_ascii=False`.
+- **Look at the bytes before using the system's encoding** (`is_ascii`): the Linux AppImage runs with
+  `LC_ALL=C`, where that codec isn't loaded yet; importing it made OrcaSlicer 2.5.4 ask the user for a
+  permission ("Python audit event open") at every start.
 - **Presets** (`read_preset`): OrcaSlicer rewrites them as UTF-8, so the name decides, which is always the
   file's name. The sync writes a preset that isn't proper UTF-8 again even when nothing changed, because
   OrcaSlicer can't read it.
