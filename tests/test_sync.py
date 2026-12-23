@@ -12,10 +12,10 @@ from unittest import mock
 
 import spoolman_for_orcaslicer.presets as presets_module
 from spoolman_for_orcaslicer.config import DEFAULT_MACRO, OURS, SHARE_FIELD
-from spoolman_for_orcaslicer.files import read_json
+from spoolman_for_orcaslicer.files import legacy_encoding, read_json, read_own_json
 from spoolman_for_orcaslicer.gcode import add_active_spool_to_file, split_list, spools_by_tool
 from spoolman_for_orcaslicer.naming import Target, filament_preset_name, spool_preset_name, targets_for, unique_names
-from spoolman_for_orcaslicer.presets import filament_folder, preset_path, read_info, write_info
+from spoolman_for_orcaslicer.presets import filament_folder, preset_path, read_info, read_preset, write_info
 from spoolman_for_orcaslicer.spoolman import Spoolman, SpoolmanError
 from spoolman_for_orcaslicer.sync import Report, Syncer, upgrade_state
 from spoolman_for_orcaslicer.values import canonical
@@ -840,6 +840,14 @@ class Encoding(SpoolProfiles):
         self.assertIn("is a preset of yours", report.errors[0])
         self.assertEqual(path.read_bytes(), mine)
 
+    def test_a_preset_named_unlike_its_file_reads_as_utf8(self):
+        path = self.files / "Copy of mine.json"
+        path.parent.mkdir(parents=True)
+        mine = {"name": "Mine · 1", "filament_id": "P123"}
+        path.write_text(json.dumps(mine, ensure_ascii=False), encoding="utf-8")
+        with self.on_windows():
+            self.assertEqual(read_preset(path), mine)
+
     def test_info_bytes_that_are_not_utf8_survive(self):
         path = Path(self.tmp.name) / "x.info"
         path.write_bytes(b"sync_info = \nuser_id = \xb7\nsetting_id = A1\n")
@@ -847,6 +855,16 @@ class Encoding(SpoolProfiles):
         self.assertEqual(info["setting_id"], "A1")
         write_info(path, info)
         self.assertIn(b"user_id = \xb7\n", path.read_bytes())
+
+    def test_in_the_c_locale_0_2_1_wrote_utf8(self):
+        # The Linux AppImage sets LC_ALL=C, and Python turns its UTF-8 mode on for that.
+        with mock.patch("locale.getencoding", return_value="ANSI_X3.4-1968", create=True):
+            self.assertEqual(legacy_encoding(), "utf-8")
+        with self.on_windows():
+            self.assertEqual(legacy_encoding(), "cp1252")
+
+    def test_a_file_that_cannot_be_read_counts_as_none(self):
+        self.assertIsNone(read_own_json(Path(self.tmp.name)))
 
     def test_files_that_hold_no_object_read_as_none(self):
         path = Path(self.tmp.name) / "x.json"

@@ -11,7 +11,9 @@ from typing import Any
 def legacy_encoding() -> str:
     """The system's encoding, which the plugin wrote its files in up to 0.2.1 (cp1252 on most Windows)."""
     # getencoding (Python 3.11) tells the system's encoding in UTF-8 mode too.
-    return getattr(locale, "getencoding", lambda: locale.getpreferredencoding(False))()
+    encoding = getattr(locale, "getencoding", lambda: locale.getpreferredencoding(False))()
+    # In the C locale, which the Linux AppImage sets, Python reads and writes UTF-8 instead.
+    return "utf-8" if encoding in ("ANSI_X3.4-1968", "US-ASCII") else encoding
 
 
 def read_json(path: Path, encoding: str = "utf-8") -> dict | None:
