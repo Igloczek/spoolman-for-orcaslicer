@@ -3,6 +3,22 @@ name: CodeQL
 on:
   push:
     branches: [main]
+    # A push of only these files (no code) runs nothing. Not on pull_request: the checks are required,
+    # so a docs-only pull request would wait for them forever.
+    paths-ignore:
+      - ".agent/**"
+      - "AGENTS.md"
+      - "README.md"
+      - "CHANGELOG.md"
+      - "CONTRIBUTING.md"
+      - "TRIAGE.md"
+      - ".github/triage.md"
+      - "FORK.md"
+      - "RELEASING.md"
+      - "ROADMAP.md"
+      - "docs/**"
+      - "assets/**"
+      - ".github/ISSUE_TEMPLATE/**"
   pull_request:
   schedule:
     - cron: "23 4 * * 1"
