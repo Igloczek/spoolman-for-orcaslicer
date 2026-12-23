@@ -98,10 +98,11 @@ def merge(built: dict, saved: dict | None, edits: list[str]) -> dict:
 
 
 def read_info(path: Path) -> dict[str, str]:
-    """An OrcaSlicer .info file (its Orca Cloud bookkeeping) as a dict."""
+    """An OrcaSlicer .info file (its Orca Cloud bookkeeping) as a dict. Bytes that aren't UTF-8 survive
+    a read and write_info."""
     info = {}
     try:
-        for line in path.read_text().splitlines():
+        for line in path.read_text(encoding="utf-8", errors="surrogateescape").splitlines():
             key, sep, value = line.partition("=")
             if sep:
                 info[key.strip()] = value.strip()
@@ -112,7 +113,11 @@ def read_info(path: Path) -> dict[str, str]:
 
 def write_info(path: Path, info: dict[str, str]) -> None:
     path.write_text(
-        "".join(f"{k} = {info.get(k, '')}\n" for k in ("sync_info", "user_id", "setting_id", "base_id", "updated_time"))
+        "".join(
+            f"{k} = {info.get(k, '')}\n" for k in ("sync_info", "user_id", "setting_id", "base_id", "updated_time")
+        ),
+        encoding="utf-8",
+        errors="surrogateescape",
     )
 
 

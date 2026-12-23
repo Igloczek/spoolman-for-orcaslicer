@@ -8,7 +8,7 @@ from pathlib import Path
 
 from .catalog import Catalog
 from .config import EXTRA_PREFIX, SYNCED
-from .files import read_json, write_json
+from .files import is_utf8, read_json, write_json
 from .naming import Target, targets_for
 from .presets import (
     adopt_stray_presets,
@@ -211,7 +211,8 @@ class Syncer:
                 built, parent, preset = build(name, saved, edits)
 
             new_state[target.key] = {"name": name, "parent": parent, "built": built, "shares_with": target.shares_with}
-            if saved == preset and old_path == path:
+            # A preset an earlier version wrote in the system's encoding is one OrcaSlicer can't read.
+            if saved == preset and old_path == path and is_utf8(path):
                 continue
             if old_path != path:
                 old_path.unlink(missing_ok=True)

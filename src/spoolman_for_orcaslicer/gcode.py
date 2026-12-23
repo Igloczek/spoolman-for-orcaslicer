@@ -13,6 +13,7 @@ from .config import BOOKED_DAYS, DEFAULT_MACRO, ID_PREFIX
 from .files import read_json, write_json
 from .naming import share_key
 from .spoolman import Spoolman
+from .values import is_finite
 
 BLOCK_BEGIN = "; >>> spoolman active spool"
 BLOCK_END = "; <<< spoolman active spool"
@@ -207,7 +208,7 @@ def grams_by_tool(lines: list[str], tools: int) -> dict[int, float]:
         pairs = enumerate(grams)
     else:
         return {}
-    return {tool: g for tool, g in pairs if g > 0}
+    return {tool: g for tool, g in pairs if g > 0 and is_finite(g)}
 
 
 def gcode_fingerprint(lines: list[str]) -> str:

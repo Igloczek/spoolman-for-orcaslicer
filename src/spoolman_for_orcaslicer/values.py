@@ -4,7 +4,13 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 from typing import Any
+
+
+def is_finite(value: Any) -> bool:
+    """A number that fits a float: not NaN, not infinite, not an integer of 400 digits."""
+    return isinstance(value, (int, float)) and abs(value) <= sys.float_info.max
 
 
 def decode_extra(value: Any) -> Any:
@@ -14,7 +20,7 @@ def decode_extra(value: Any) -> Any:
             break
         try:
             value = json.loads(value)
-        except ValueError:
+        except (ValueError, RecursionError):
             break
     return value
 
@@ -55,6 +61,8 @@ def encode_extra(field_def: dict, value: Any) -> str | None:
             value = int(float(value))
         elif kind == "float":
             value = float(value)
+            if not is_finite(value):
+                return None
         elif kind == "boolean":
             value = str(value).strip().lower() in ("1", "1.0", "true", "yes", "on")
         elif kind == "choice":
@@ -63,7 +71,7 @@ def encode_extra(field_def: dict, value: Any) -> str | None:
             value = str(value)
         else:
             value = str(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     return json.dumps(value)
 

@@ -3,18 +3,36 @@
 from __future__ import annotations
 
 import json
+import locale
 from pathlib import Path
 from typing import Any
 
 
-def read_json(path: Path) -> dict | None:
+def legacy_encoding() -> str:
+    """The system's encoding, which the plugin wrote its files in up to 0.2.1 (cp1252 on most Windows)."""
+    # getencoding (Python 3.11) tells the system's encoding in UTF-8 mode too.
+    return getattr(locale, "getencoding", lambda: locale.getpreferredencoding(False))()
+
+
+def is_utf8(path: Path) -> bool:
     try:
-        return json.loads(path.read_text())
-    except (OSError, ValueError):
+        path.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        return False
+    return True
+
+
+def read_json(path: Path) -> dict | None:
+    """The JSON object in a file; None when there is none. OrcaSlicer's files, and ours, are UTF-8."""
+    try:
+        encoding = "utf-8" if is_utf8(path) else legacy_encoding()
+        data = json.loads(path.read_text(encoding=encoding))
+    except (OSError, ValueError, RecursionError):
         return None
+    return data if isinstance(data, dict) else None
 
 
 def write_json(path: Path, data: Any) -> None:
     tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps(data, indent=4, ensure_ascii=False) + "\n")
+    tmp.write_text(json.dumps(data, indent=4, ensure_ascii=False) + "\n", encoding="utf-8")
     tmp.replace(path)

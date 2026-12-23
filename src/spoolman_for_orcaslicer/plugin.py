@@ -6,20 +6,11 @@ import threading
 from pathlib import Path
 
 from .app import Plugin, keep_syncing, open_settings, push_saved, start_sync
-from .gcode import (
-    FILAMENT_COLOURS,
-    FILAMENT_IDS,
-    add_active_spool_to_file,
-    book_estimate,
-    clean_macro,
-    option_in_gcode,
-    read_gcode,
-    split_list,
-)
+from .booking import book_print
+from .gcode import split_list
 from .log import log
 from .orca_host import can_drive_orca, event_name, notify, orca
 from .pages import ICON_SVG, spoolman_tab_html
-from .spoolman import Spoolman, SpoolmanError
 
 if orca is not None:
 
@@ -83,7 +74,7 @@ if orca is not None:
             icon = Plugin.storage / "tab-icon.svg"
             if not icon.exists():
                 icon.parent.mkdir(parents=True, exist_ok=True)
-                icon.write_text(ICON_SVG)
+                icon.write_text(ICON_SVG, encoding="utf-8")
             return str(icon)
 
     class ActiveSpoolStep(orca.slicing.SlicingPipelineCapabilityBase):
@@ -95,6 +86,14 @@ if orca is not None:
         def execute(self, ctx):
             if ctx.step != orca.slicing.Step.psGCodePostProcess or not ctx.gcode_path:
                 return orca.ExecutionResult.success()
+            try:
+                return self.book(ctx)
+            except Exception as exc:  # any exception would fail the export
+                text = f"print not booked: unexpected {type(exc).__name__}"
+                log(text)
+                return orca.ExecutionResult.skipped(text)
+
+        def book(self, ctx):
             Plugin.init()
             settings = Plugin.settings()
             if settings["booking"] == "off" or not settings["spoolman_url"]:
@@ -104,43 +103,12 @@ if orca is not None:
                 colours = split_list(ctx.config_value("filament_colour"))
             except Exception:  # older builds: the config block in the G-code has them
                 ids, colours = [], []
-            if settings["booking"] == "estimate":
-                return self.book_estimate(ctx, settings, ids, colours)
-            try:
-                added = add_active_spool_to_file(
-                    Path(ctx.gcode_path),
-                    Spoolman(settings["spoolman_url"], timeout=5),
-                    clean_macro(settings["active_spool_macro"]),
-                    ids,
-                    colours,
-                )
-            except SpoolmanError as exc:  # never block an export: the print just isn't booked
-                log(f"active spool not set: {exc}")
-                return orca.ExecutionResult.skipped(f"active spool not set: {exc}")
-            if not added:
-                return orca.ExecutionResult.skipped("no Spoolman preset with an active spool in this print")
-            summary = ", ".join(f"T{tool}: spool {spool}" for tool, spool in added)
-            log(f"active spool set in {Path(ctx.gcode_path).name}: {summary}")
-            return orca.ExecutionResult.success(f"Active spool set ({summary})")
-
-        def book_estimate(self, ctx, settings, ids, colours):
-            path = Path(ctx.gcode_path)
-            try:
-                lines = read_gcode(path)
-                ids = ids or option_in_gcode(lines, FILAMENT_IDS)
-                colours = colours or option_in_gcode(lines, FILAMENT_COLOURS)
-                booked = book_estimate(
-                    lines, Spoolman(settings["spoolman_url"], timeout=5), ids, colours, Plugin.storage / "booked.json"
-                )
-            except (SpoolmanError, OSError) as exc:  # never block an export: the print just isn't booked
-                log(f"filament use not booked: {exc}")
-                return orca.ExecutionResult.skipped(f"filament use not booked: {exc}")
-            if not booked:
-                return orca.ExecutionResult.skipped("nothing to book (no Spoolman spool, or booked already)")
-            summary = ", ".join(f"{grams:.1f} g to spool {spool}" for _, spool, grams in booked)
-            log(f"booked {path.name}: {summary}")
-            notify(f"Spoolman: booked {summary}")
-            return orca.ExecutionResult.success(f"Booked {summary}")
+            result = book_print(settings, Path(ctx.gcode_path), ids, colours, Plugin.storage / "booked.json")
+            if result.notice:
+                notify(result.notice)
+            if result.done:
+                return orca.ExecutionResult.success(result.text)
+            return orca.ExecutionResult.skipped(result.text)
 
     @orca.plugin
     class SpoolmanForOrcaSlicer(orca.base):

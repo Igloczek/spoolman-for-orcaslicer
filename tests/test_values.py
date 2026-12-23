@@ -2,7 +2,8 @@
 
 import unittest
 
-from spoolman_for_orcaslicer.values import canonical, encode_extra, first_value
+from spoolman_for_orcaslicer.naming import spool_preset_name
+from spoolman_for_orcaslicer.values import canonical, decode_extra, encode_extra, first_value
 
 
 class Values(unittest.TestCase):
@@ -38,6 +39,17 @@ class Values(unittest.TestCase):
         self.assertEqual(first_value('"PLA";"PETG"'), "PLA")
         self.assertEqual(first_value("PLA"), "PLA")
         self.assertEqual(first_value('"Generic"'), "Generic")
+
+    def test_numbers_that_are_not_finite_are_no_value(self):
+        for number in ("nan", "inf", "1e999"):
+            for kind in ("integer", "float"):
+                with self.subTest(number=number, kind=kind):
+                    self.assertIsNone(encode_extra({"field_type": kind}, number))
+        for grams in (float("nan"), float("inf"), 10**400):
+            self.assertEqual(spool_preset_name({"id": 1, "remaining_weight": grams}), "Spool")
+
+    def test_deeply_nested_extra_stays_text(self):
+        self.assertIsInstance(decode_extra("[" * 200_000), str)
 
 
 if __name__ == "__main__":

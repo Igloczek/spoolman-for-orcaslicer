@@ -6,7 +6,7 @@ import re
 from dataclasses import dataclass
 
 from .config import GRAM_STEP, ID_PREFIX, SHARE_FIELD
-from .values import decode_extra
+from .values import decode_extra, is_finite
 
 
 def words(text: str) -> list[str]:
@@ -63,7 +63,7 @@ def spool_preset_name(spool: dict) -> str:
         parts.append(material)
     label = safe_name(" ".join([*parts, name])) or "Spool"
     grams = spool.get("remaining_weight")
-    if isinstance(grams, (int, float)):
+    if is_finite(grams):
         label += f" · {max(0, round(grams / GRAM_STEP) * GRAM_STEP)} g"
     return label
 

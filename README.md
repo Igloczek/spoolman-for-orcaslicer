@@ -107,6 +107,9 @@ build** (see below).
 3. The settings window opens. Enter your Spoolman address (e.g.
    `http://192.168.1.50:7912`), click **Test connection**, then
    **Save and sync**.
+   If Spoolman asks for a login, use `http://user:password@host` and
+   percent-encode special characters in the password (`/` as `%2F`, `#` as
+   `%23`, `?` as `%3F`, `@` as `%40`).
 4. Allow network access to Spoolman, and access to OrcaSlicer's tools, when
    OrcaSlicer asks.
 

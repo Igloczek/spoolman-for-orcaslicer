@@ -5,7 +5,7 @@ from __future__ import annotations
 from html import escape
 
 from .assets import asset
-from .spoolman import redact_url
+from .spoolman import SpoolmanError, redact_url
 
 ICON_SVG = asset("tab-icon.svg")
 
@@ -16,16 +16,21 @@ def spoolman_tab_html(url: str) -> str:
     A user:password in the address stays out of the page: web views block a frame whose URL carries
     them (Chromium/WebView2 does), and the page source would show them. The tab loads the bare address
     and says so; Spoolman's server asks for the login itself."""
-    shown = redact_url(url)
+    try:
+        shown, problem = redact_url(url), ""
+    except SpoolmanError as exc:
+        shown, problem = "", str(exc)
     note = (
         "<p class='note'>Your Spoolman address has a user name and password, which OrcaSlicer's tab "
         "can't pass on. Sign in if it asks, or open Spoolman in your browser.</p>"
-        if shown != url
+        if shown and shown != url
         else ""
     )
     body = (
         f'{note}<iframe src="{escape(shown, quote=True)}" allow="clipboard-write"></iframe>'
-        if url
+        if shown
+        else f"<p>{escape(problem)} Change it in Spoolman Settings (Space, then type Spoolman).</p>"
+        if problem
         else "<p>Set your Spoolman address in Spoolman Settings (Space, then type Spoolman), "
         "then come back to this tab.</p>"
     )

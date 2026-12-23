@@ -3,14 +3,18 @@
 import copy
 import json
 import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from spoolman_for_orcaslicer.config import DEFAULT_MACRO, OURS, SHARE_FIELD
+from spoolman_for_orcaslicer.files import read_json
 from spoolman_for_orcaslicer.gcode import add_active_spool_to_file, split_list, spools_by_tool
 from spoolman_for_orcaslicer.naming import Target, filament_preset_name, spool_preset_name, targets_for, unique_names
-from spoolman_for_orcaslicer.presets import filament_folder, preset_path, read_info
+from spoolman_for_orcaslicer.presets import filament_folder, preset_path, read_info, write_info
 from spoolman_for_orcaslicer.spoolman import Spoolman, SpoolmanError
 from spoolman_for_orcaslicer.sync import Report, Syncer, upgrade_state
 from spoolman_for_orcaslicer.values import canonical
@@ -689,6 +693,99 @@ class Upgrade(unittest.TestCase):
         self.assertEqual(split_list('"#FF0000";"#00FF00"'), ["#FF0000", "#00FF00"])
         self.assertEqual(split_list(["a", '"b"']), ["a", "b"])
         self.assertEqual(split_list(None), [])
+
+
+class Encoding(SpoolProfiles):
+    """Files are UTF-8, as OrcaSlicer reads them. Up to 0.2.1 the plugin wrote them in the system's
+    encoding: cp1252 on most Windows computers."""
+
+    NAME = "JAYO PLA+ Black · 550 g"
+
+    def as_written_by_0_2_1(self):
+        for path in (self.state, *self.files.iterdir()):
+            path.write_bytes(path.read_text(encoding="utf-8").encode("cp1252"))
+
+    def on_windows(self):
+        return mock.patch("locale.getencoding", return_value="cp1252", create=True)
+
+    def test_files_are_utf8_whatever_the_system_encoding(self):
+        # The defaults OrcaSlicer's Python has: the locale's encoding, UTF-8 mode off.
+        script = (
+            "import sys, tests\nfrom pathlib import Path\n"
+            "from spoolman_for_orcaslicer.files import read_json, write_json\n"
+            "from spoolman_for_orcaslicer.log import log\n"
+            "from spoolman_for_orcaslicer.presets import read_info, write_info\n"
+            "root = Path(sys.argv[1])\nwrite_json(root / 'a.json', {'name': 'x \\xb7 \\u0142'})\n"
+            "assert read_json(root / 'a.json') == {'name': 'x \\xb7 \\u0142'}\n"
+            "write_info(root / 'a.info', {'user_id': '\\u0142'})\n"
+            "assert read_info(root / 'a.info')['user_id'] == '\\u0142'\n"
+            "log('a \\u2192 b')\n"
+        )
+        env = {**os.environ, "LC_ALL": "C", "PYTHONCOERCECLOCALE": "0", "PYTHONUTF8": "0", "PYTHONIOENCODING": "cp1252"}
+        root = Path(self.tmp.name)
+        done = subprocess.run(
+            [sys.executable, "-c", script, str(root)],
+            cwd=Path(__file__).resolve().parents[1],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual((done.returncode, done.stderr), (0, ""))
+        self.assertEqual(json.loads((root / "a.json").read_bytes().decode("utf-8")), {"name": "x · ł"})
+        self.assertIn("user_id = ł", (root / "a.info").read_bytes().decode("utf-8"))
+        self.assertIn(r"a \u2192 b", done.stdout)
+
+    def test_files_of_0_2_1_are_still_ours_and_become_utf8(self):
+        self.syncer().sync()
+        state = json.loads(self.state.read_text(encoding="utf-8"))
+        self.as_written_by_0_2_1()
+        with self.on_windows():
+            report = self.syncer().sync()
+            self.assertEqual((report.errors, report.created, report.removed), ([], [], []))
+            self.assertIn(self.NAME, report.updated)  # OrcaSlicer couldn't read the old file: load it
+            self.assertFalse(self.syncer().sync().changed)
+        self.assertEqual(json.loads(self.state.read_bytes().decode("utf-8")), state)
+        for path in self.files.iterdir():
+            self.assertEqual(json.loads(path.read_bytes().decode("utf-8"))["name"], path.stem)
+        self.assertEqual(self.spoolman.patches, [])  # reading an old file is not an edit
+
+    def test_edit_in_a_file_of_0_2_1_goes_to_spoolman(self):
+        self.syncer().sync()
+        path = self.files / f"{self.NAME}.json"
+        preset = json.loads(path.read_text(encoding="utf-8"))
+        preset["filament_flow_ratio"] = ["0.91"]
+        path.write_text(json.dumps(preset, ensure_ascii=False), encoding="utf-8")
+        self.as_written_by_0_2_1()
+        with self.on_windows():
+            self.syncer().sync()
+        self.assertIn((4, {"orca_profile": '"JAYO PLA+"', "orca_filament_flow_ratio": "0.91"}), self.spoolman.patches)
+
+    def test_a_preset_of_the_users_in_the_old_encoding_is_left_alone(self):
+        self.files.mkdir(parents=True)
+        path = self.files / f"{self.NAME}.json"
+        mine = json.dumps({"name": self.NAME, "filament_id": "P123"}, ensure_ascii=False).encode("cp1252")
+        path.write_bytes(mine)
+        with self.on_windows():
+            report = self.syncer().sync()
+        self.assertIn("is a preset of yours", report.errors[0])
+        self.assertEqual(path.read_bytes(), mine)
+
+    def test_info_bytes_that_are_not_utf8_survive(self):
+        path = Path(self.tmp.name) / "x.info"
+        path.write_bytes(b"sync_info = \nuser_id = \xb7\nsetting_id = A1\n")
+        info = read_info(path)
+        self.assertEqual(info["setting_id"], "A1")
+        write_info(path, info)
+        self.assertIn(b"user_id = \xb7\n", path.read_bytes())
+
+    def test_files_that_hold_no_object_read_as_none(self):
+        path = Path(self.tmp.name) / "x.json"
+        for content in ("[1]", "7", "[" * 200_000, "{", "\udcff"):
+            with self.subTest(content=content[:5]):
+                path.write_bytes(content.encode("utf-8", "surrogateescape"))
+                self.assertIsNone(read_json(path))
+        self.assertIsNone(read_json(path.with_name("missing.json")))
 
 
 if __name__ == "__main__":
