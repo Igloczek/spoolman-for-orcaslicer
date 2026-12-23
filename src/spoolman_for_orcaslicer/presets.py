@@ -139,15 +139,17 @@ def preset_path(folder: Path, name: str) -> Path:
 
 
 def read_preset(path: Path) -> dict | None:
-    """A preset file. OrcaSlicer's and ours are UTF-8; one 0.2.1 wrote is in the system's encoding,
-    which shows in the name: a preset has the name of its file."""
+    """A preset file. OrcaSlicer's and ours are UTF-8; one 0.2.1 wrote is in the system's encoding. Text
+    that is valid in both is told apart by the name, which is the file's, then by the order of the keys:
+    OrcaSlicer sorts them, 0.2.1 didn't."""
     data = read_json(path)
-    if (data is not None and data.get("name") == path.stem) or is_ascii(path):
-        return data
-    legacy = read_json(path, legacy_encoding())
-    if legacy is not None and (data is None or legacy.get("name") == path.stem):
-        return legacy
-    return data
+    legacy = None if is_ascii(path) else read_json(path, legacy_encoding())
+    if data is None or legacy is None:
+        return legacy if data is None else data
+    named = [d for d in (data, legacy) if d.get("name") == path.stem]
+    if len(named) == 1:
+        return named[0]
+    return legacy if named and list(data) != sorted(data) else data
 
 
 def written_by_us(path: Path) -> bool:
@@ -166,11 +168,12 @@ def is_ours(path: Path) -> bool:
 
 
 def move_preset(source: Path, target: Path) -> None:
-    """Move a preset file and its .info."""
+    """Move a preset file and its .info, which goes first: an interrupted move starts again from the
+    preset, and one without its .info would lose its cloud copy."""
     target.parent.mkdir(parents=True, exist_ok=True)
-    source.replace(target)
     if source.with_suffix(".info").exists():
         source.with_suffix(".info").replace(target.with_suffix(".info"))
+    source.replace(target)
 
 
 def adopt_stray_presets(folder: Path) -> list[str]:

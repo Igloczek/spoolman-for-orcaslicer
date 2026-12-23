@@ -160,6 +160,7 @@ class HostileAnswers(unittest.TestCase):
         lost = b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n{}"
         for answer, refused in (
             (b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n", True),
+            (b"HTTP/1.1 404 Not Found\r\nContent-Length: 100\r\n\r\nbroken off", True),
             (b"HTTP/1.1 504 Gateway Timeout\r\nContent-Length: 0\r\n\r\n", False),
             (lost, False),
             (b"", False),

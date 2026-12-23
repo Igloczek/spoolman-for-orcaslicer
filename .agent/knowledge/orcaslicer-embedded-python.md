@@ -29,5 +29,5 @@ encoding. Valid UTF-8 doesn't prove a file is UTF-8: `ﾂｷ` in cp932 has the b
   `LC_ALL=C`, where that codec isn't loaded yet; importing it made OrcaSlicer 2.5.4 ask the user for a
   permission ("Python audit event open") at every start.
 - **Presets** (`read_preset`): OrcaSlicer rewrites them as UTF-8, so the name decides, which is always the
-  file's name. The sync writes a preset that isn't proper UTF-8 again even when nothing changed, because
+  file's name, then the order of the keys: OrcaSlicer sorts them, the plugin doesn't. The sync writes a preset that isn't proper UTF-8 again even when nothing changed, because
   OrcaSlicer can't read it.

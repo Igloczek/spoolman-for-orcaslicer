@@ -142,6 +142,8 @@ class Spoolman:
                 method, urllib.parse.urlunsplit(("", "", parts.path, parts.query, "")), body=data, headers=headers
             )
             response = connection.getresponse()
+            if response.status >= 400:  # the status says it all, also when the rest breaks off
+                return response.status, b""
             payload = response.read(MAX_ANSWER_BYTES + 1)
             # Unlike read(), read(n) doesn't complain when the answer ends early.
             if response.length and len(payload) <= MAX_ANSWER_BYTES:

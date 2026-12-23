@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import shutil
 import threading
 from html import escape
 from pathlib import Path
@@ -15,7 +14,7 @@ from .orca_host import can_drive_orca, message, notify, orca, run_command, syste
 from .pages import ICON_INLINE, LIVE_NOTE, SETTINGS_HTML
 from .presets import filament_folder, preset_path
 from .spoolman import Spoolman, SpoolmanError, normalize_url
-from .sync import Report, Syncer, upgrade_state
+from .sync import Report, Syncer, take_over_storage
 
 
 class Plugin:
@@ -40,13 +39,7 @@ class Plugin:
         for key in LEGACY_KEYS:
             old = cls.storage.parent / key
             if (old / "settings.json").exists():
-                cls.storage.mkdir(parents=True, exist_ok=True)
-                for name in ("settings.json", "state.json"):
-                    if (old / name).exists():
-                        shutil.copyfile(old / name, cls.storage / name)
-                state = read_own_json(cls.storage / "state.json")
-                if state is not None:
-                    write_json(cls.storage / "state.json", upgrade_state(state))
+                take_over_storage(old, cls.storage)
                 log(f"took over settings from {key}")
                 return
 

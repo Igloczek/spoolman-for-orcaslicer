@@ -259,6 +259,17 @@ class EstimateBooking(unittest.TestCase):
             str(error),
             "HTTP 404. Book 1.2 g to spool 16 in Spoolman yourself: the next export will skip it (disk full)",
         )
+        self.assertEqual(self.book(self.FOOTER, ["SPOOLMAN_S16", "SPOOLMAN_S17"]), [(1, 17, 0.40)])
+
+    def test_a_ledger_that_cannot_be_read_now_is_kept(self):
+        self.book(self.FOOTER, ["SPOOLMAN_S16", "SPOOLMAN_S17"])
+        kept = self.ledger.read_bytes()
+        locked = mock.patch.object(Path, "read_bytes", side_effect=PermissionError("locked"))
+        locked_text = mock.patch.object(Path, "read_text", side_effect=PermissionError("locked"))
+        with locked, locked_text, self.assertRaises(PermissionError):
+            self.book(self.FOOTER, ["SPOOLMAN_S16", "SPOOLMAN_S17"])
+        self.assertEqual(self.ledger.read_bytes(), kept)
+        self.assertEqual(self.book(self.FOOTER, ["SPOOLMAN_S16", "SPOOLMAN_S17"]), [])
 
     def test_a_weight_that_is_no_number_books_nothing(self):
         # Booking only the other spool would pass for the whole print.

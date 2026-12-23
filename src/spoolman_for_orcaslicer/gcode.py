@@ -244,7 +244,7 @@ def book_estimate(
     now = time.time() if now is None else now
     ledger = {
         k: v
-        for k, v in (read_own_json(ledger_path) or {}).items()
+        for k, v in read_ledger(ledger_path).items()
         if isinstance(v, (int, float)) and now - v < BOOKED_DAYS * 86400
     }
     fingerprint = gcode_fingerprint(lines)
@@ -290,6 +290,14 @@ def book_estimate(
     if failed:
         log(f"couldn't tidy up the list of booked prints: {failed}")
     return booked
+
+
+def read_ledger(path: Path) -> dict:
+    """Raises OSError when the ledger exists but can't be read now (locked by another program): taken for
+    empty, it would be replaced, and prints booked before would be booked again."""
+    if path.exists():
+        path.read_bytes()
+    return read_own_json(path) or {}
 
 
 def save_error(path: Path, data: dict) -> OSError | None:

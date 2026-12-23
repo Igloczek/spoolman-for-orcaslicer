@@ -266,6 +266,16 @@ class Syncer:
         return report
 
 
+def take_over_storage(old: Path, new: Path) -> None:
+    """Copy settings and sync state from the folder of the plugin's earlier name. The settings come last:
+    once they exist the takeover counts as done, and without the state a sync can't tell edits."""
+    new.mkdir(parents=True, exist_ok=True)
+    state = read_own_json(old / "state.json")
+    if state is not None:
+        write_json(new / "state.json", upgrade_state(state))
+    write_json(new / "settings.json", read_own_json(old / "settings.json") or {})
+
+
 def upgrade_state(state: dict) -> dict:
     """Sync state written by the plugin's earlier name: 'generated'/'members' -> 'built'/'shares_with'."""
     for entry in state.values():

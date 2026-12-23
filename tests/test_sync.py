@@ -11,13 +11,21 @@ from pathlib import Path
 from unittest import mock
 
 import spoolman_for_orcaslicer.presets as presets_module
+import spoolman_for_orcaslicer.sync as sync_module
 from spoolman_for_orcaslicer.config import DEFAULT_MACRO, OURS, SHARE_FIELD
-from spoolman_for_orcaslicer.files import legacy_encoding, read_json, read_own_json
+from spoolman_for_orcaslicer.files import legacy_encoding, read_json, read_own_json, write_json
 from spoolman_for_orcaslicer.gcode import add_active_spool_to_file, split_list, spools_by_tool
 from spoolman_for_orcaslicer.naming import Target, filament_preset_name, spool_preset_name, targets_for, unique_names
-from spoolman_for_orcaslicer.presets import filament_folder, preset_path, read_info, read_preset, write_info
+from spoolman_for_orcaslicer.presets import (
+    adopt_stray_presets,
+    filament_folder,
+    preset_path,
+    read_info,
+    read_preset,
+    write_info,
+)
 from spoolman_for_orcaslicer.spoolman import Spoolman, SpoolmanError
-from spoolman_for_orcaslicer.sync import Report, Syncer, upgrade_state
+from spoolman_for_orcaslicer.sync import Report, Syncer, take_over_storage, upgrade_state
 from spoolman_for_orcaslicer.values import canonical
 
 from .helpers import GCODE, Base, FakeSpoolman, catalog, filament
@@ -285,6 +293,26 @@ class OrcaCloud(Base):
         self.syncer().sync()
         info = read_info(self.files / f"{self.NAME}.info")
         self.assertEqual((info["sync_info"], info["setting_id"]), ("update", "PCLOUD"))
+
+    def test_an_interrupted_move_to_base_keeps_the_cloud_copy(self):
+        self.syncer().sync()
+        self.uploaded()
+        root = self.files.parent
+        for kind in ("json", "info"):
+            (self.files / f"{self.NAME}.{kind}").replace(root / f"{self.NAME}.{kind}")
+        replace, moves = Path.replace, []
+
+        def stops_after_one(path, target):
+            if moves:
+                raise KeyboardInterrupt
+            moves.append(path)
+            return replace(path, target)
+
+        with mock.patch.object(Path, "replace", stops_after_one), self.assertRaises(KeyboardInterrupt):
+            adopt_stray_presets(root)
+        adopt_stray_presets(root)
+        self.assertTrue((self.files / f"{self.NAME}.json").exists())
+        self.assertEqual(read_info(self.files / f"{self.NAME}.info")["setting_id"], "PCLOUD")
 
     def test_removed_uploaded_profile_is_deleted_from_cloud(self):
         self.syncer().sync()
@@ -732,6 +760,40 @@ class Upgrade(unittest.TestCase):
         self.assertEqual(split_list(None), [])
 
 
+class TakeOver(unittest.TestCase):
+    """The settings and state of the plugin's earlier name move to its own folder."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.old, self.new = Path(tmp.name) / "old", Path(tmp.name) / "new"
+        self.old.mkdir()
+        write_json(self.old / "settings.json", {"spoolman_url": "http://spoolman"})
+        write_json(self.old / "state.json", {"4": {"name": "A", "generated": {}, "members": [4]}})
+
+    def test_settings_and_upgraded_state(self):
+        take_over_storage(self.old, self.new)
+        self.assertEqual(read_json(self.new / "settings.json"), {"spoolman_url": "http://spoolman"})
+        self.assertEqual(read_json(self.new / "state.json"), {"4": {"name": "A", "built": {}, "shares_with": [4]}})
+
+    def test_without_state(self):
+        (self.old / "state.json").unlink()
+        take_over_storage(self.old, self.new)
+        self.assertEqual([p.name for p in self.new.iterdir()], ["settings.json"])
+
+    def test_settings_come_last_because_they_end_the_takeover(self):
+        written = []
+
+        def stops(path, data):
+            written.append(path.name)
+            raise KeyboardInterrupt
+
+        with mock.patch.object(sync_module, "write_json", stops), self.assertRaises(KeyboardInterrupt):
+            take_over_storage(self.old, self.new)
+        self.assertEqual(written, ["state.json"])
+        self.assertFalse((self.new / "settings.json").exists())
+
+
 class Encoding(SpoolProfiles):
     """Files are UTF-8, as OrcaSlicer reads them. Up to 0.2.1 the plugin wrote them in the system's
     encoding: cp1252 on most Windows computers."""
@@ -829,6 +891,19 @@ class Encoding(SpoolProfiles):
         saved = json.loads(path.read_text(encoding="utf-8"))
         self.assertEqual((saved["name"], saved["filament_flow_ratio"]), (name, ["0.91"]))
         self.assertEqual(self.spoolman.patches[0][1]["orca_filament_flow_ratio"], "0.91")
+
+    def test_other_text_than_the_name_keeps_its_encoding_too(self):
+        # Both names are plain ASCII; the notes are valid in both encodings.
+        self.files.mkdir(parents=True)
+        path = self.files / "SUNLU Black.json"
+        ours = {"name": "SUNLU Black", "inherits": "", "from": "User", "filament_notes": ["ﾂｷ"]}
+        with mock.patch("locale.getencoding", return_value="cp932", create=True):
+            path.write_bytes(json.dumps(ours, ensure_ascii=False).encode("cp932"))
+            self.assertEqual(read_preset(path), ours)
+            # OrcaSlicer saves UTF-8, with the keys in alphabetical order.
+            saved = {**ours, "filament_notes": ["·"]}
+            path.write_text(json.dumps(saved, ensure_ascii=False, sort_keys=True), encoding="utf-8")
+            self.assertEqual(read_preset(path), saved)
 
     def test_a_preset_of_the_users_in_the_old_encoding_is_left_alone(self):
         self.files.mkdir(parents=True)
