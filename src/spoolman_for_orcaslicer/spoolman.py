@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import http.client
 import json
+import socket
 import urllib.parse
 from typing import Any
 
@@ -13,7 +14,12 @@ from .values import is_finite
 
 
 class SpoolmanError(RuntimeError):
-    pass
+    """`refused`: Spoolman certainly didn't do what was asked. Otherwise it may have, and only the
+    answer is missing."""
+
+    def __init__(self, text: str, refused: bool = False):
+        super().__init__(text)
+        self.refused = refused
 
 
 def normalize_url(url: str) -> str:
@@ -102,7 +108,8 @@ class Spoolman:
         try:
             status, payload = self.exchange(method, parts, data, headers)
         except OSError as exc:
-            raise SpoolmanError(f"Cannot reach Spoolman at {self.shown_url}: {exc}") from exc
+            never_sent = isinstance(exc, (ConnectionRefusedError, socket.gaierror))
+            raise SpoolmanError(f"Cannot reach Spoolman at {self.shown_url}: {exc}", refused=never_sent) from exc
         except (http.client.InvalidURL, ValueError) as exc:  # a space or another character no address has
             raise SpoolmanError(f"Not a valid address: {self.shown_url}") from exc
         except http.client.HTTPException as exc:
@@ -111,7 +118,7 @@ class Spoolman:
                 f"is {self.shown_url} Spoolman's address?"
             ) from exc
         if status >= 400:
-            raise SpoolmanError(f"Spoolman {method} {path}: HTTP {status}")
+            raise SpoolmanError(f"Spoolman {method} {path}: HTTP {status}", refused=status < 500)
         if len(payload) > MAX_ANSWER_BYTES:
             raise SpoolmanError(f"Spoolman {method} {path}: the answer is too large")
         try:

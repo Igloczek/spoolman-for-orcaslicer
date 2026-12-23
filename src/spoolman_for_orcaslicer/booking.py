@@ -8,6 +8,7 @@ from pathlib import Path
 from .gcode import (
     FILAMENT_COLOURS,
     FILAMENT_IDS,
+    BookedInPartError,
     add_active_spool_to_file,
     book_estimate,
     clean_macro,
@@ -34,6 +35,10 @@ def book_print(settings: dict, path: Path, ids: list[str], colours: list[str], l
         if estimate:
             return estimate_booked(spoolman, path, ids, colours, ledger)
         return active_spool_set(spoolman, path, ids, colours, clean_macro(settings["active_spool_macro"]))
+    except BookedInPartError as exc:
+        text = f"filament use not booked in full: {exc}"
+        log(text)
+        return BookingResult(False, text, f"Spoolman: {text}")
     except (SpoolmanError, OSError) as exc:
         reason = str(exc)
     except Exception as exc:

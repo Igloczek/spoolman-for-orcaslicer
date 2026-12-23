@@ -156,6 +156,23 @@ class HostileAnswers(unittest.TestCase):
                 self.call(answer)
             self.assertNotIn("s3cret", str(ctx.exception))
 
+    def test_an_error_tells_whether_the_request_was_certainly_refused(self):
+        lost = b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n{}"
+        for answer, refused in (
+            (b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n", True),
+            (b"HTTP/1.1 504 Gateway Timeout\r\nContent-Length: 0\r\n\r\n", False),
+            (lost, False),
+            (b"", False),
+        ):
+            with self.subTest(answer=answer[:30]), self.assertRaises(SpoolmanError) as ctx:
+                self.call(answer, "use", 1, 2.5)
+            self.assertEqual(ctx.exception.refused, refused)
+        with RawServer(b"") as server:
+            closed = server.port
+        with self.assertRaises(SpoolmanError) as ctx:
+            Spoolman(f"http://127.0.0.1:{closed}").use(1, 2.5)
+        self.assertTrue(ctx.exception.refused)
+
     def test_deeply_nested_json(self):
         with self.assertRaisesRegex(SpoolmanError, "didn't answer with JSON"):
             self.call(json_answer(b"[" * 200_000 + b"]" * 200_000))

@@ -76,11 +76,11 @@ def scenario(url: str, root: Path) -> dict:
     spools = Spoolman(url).spools()
     white = next(s for s in spools if s["filament"]["name"] == "PLA Matte White")
     black = next(s for s in spools if s["filament"]["name"] == "PETG Black")
-    name = json.loads(state.read_text())[f"spool:{white['id']}"]["name"]
+    name = json.loads(state.read_text(encoding="utf-8"))[f"spool:{white['id']}"]["name"]
     preset = folder / f"{name}.json"
-    saved = json.loads(preset.read_text())
+    saved = json.loads(preset.read_text(encoding="utf-8"))
     saved.update(EDIT)  # what OrcaSlicer writes when the user saves the preset
-    preset.write_text(json.dumps(saved))
+    preset.write_text(json.dumps(saved), encoding="utf-8")
     pushed = syncer().push_saved(name)
     second = syncer().sync()
     booked = book_estimate(
@@ -98,7 +98,10 @@ def scenario(url: str, root: Path) -> dict:
         "pushed": pushed.pushed,
         "second": {"created": second.created, "updated": second.updated, "pushed": second.pushed},
         "booked": [[tool, spool == white["id"], grams] for tool, spool, grams in booked],
-        "preset": {k: json.loads(preset.read_text()).get(k) for k in ("filament_flow_ratio", "nozzle_temperature")},
+        "preset": {
+            k: json.loads(preset.read_text(encoding="utf-8")).get(k)
+            for k in ("filament_flow_ratio", "nozzle_temperature")
+        },
     }
 
 

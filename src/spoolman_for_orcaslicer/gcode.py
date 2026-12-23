@@ -12,7 +12,7 @@ from typing import Any
 from .config import BOOKED_DAYS, DEFAULT_MACRO, ID_PREFIX
 from .files import read_json, write_json
 from .naming import share_key
-from .spoolman import Spoolman
+from .spoolman import Spoolman, SpoolmanError
 from .values import is_finite
 
 BLOCK_BEGIN = "; >>> spoolman active spool"
@@ -199,6 +199,8 @@ def grams_by_tool(lines: list[str], tools: int) -> dict[int, float]:
                 grams = [float(v) for v in match.group(1).split(",") if v.strip()]
             except ValueError:
                 grams = []
+            if not all(is_finite(g) for g in grams):  # booking only the others would pass for the whole print
+                grams = []
         match = USED_FILAMENTS.match(text)
         if match and not used:
             used = [int(v) - 1 for v in match.group(1).split(",") if v.strip().isdigit()]
@@ -208,7 +210,7 @@ def grams_by_tool(lines: list[str], tools: int) -> dict[int, float]:
         pairs = enumerate(grams)
     else:
         return {}
-    return {tool: g for tool, g in pairs if g > 0 and is_finite(g)}
+    return {tool: g for tool, g in pairs if g > 0}
 
 
 def gcode_fingerprint(lines: list[str]) -> str:
@@ -217,6 +219,10 @@ def gcode_fingerprint(lines: list[str]) -> str:
     for line in lines:
         digest.update(line.encode("utf-8", "surrogateescape"))
     return digest.hexdigest()
+
+
+class BookedInPartError(SpoolmanError):
+    """Booking stopped after a spool was booked, or may have been."""
 
 
 def book_estimate(
@@ -228,7 +234,10 @@ def book_estimate(
     now: float | None = None,
 ) -> list[tuple[int, int, float]]:
     """Book the slicer's estimate of each Spoolman spool's use to it, once per G-code.
-    Returns (tool, spool, grams) booked."""
+    Returns (tool, spool, grams) booked.
+
+    The ledger has each tool before its request goes out: when booking stops halfway, or an answer gets
+    lost, the next export of the same G-code books only the tools that certainly aren't booked."""
     if not any(spool_of_preset(i) is not None or filament_of_preset(i) is not None for i in filament_ids):
         return []
     now = time.time() if now is None else now
@@ -242,16 +251,38 @@ def book_estimate(
         return []
     grams = grams_by_tool(lines, len(filament_ids))
     spools = spools_by_tool(filament_ids, spoolman.spools(), colours)
+    parts = {tool: f"{fingerprint}:{tool}" for tool in sorted(spools) if grams.get(tool)}
+    if not parts:
+        return []
+    ledger_path.parent.mkdir(parents=True, exist_ok=True)
     booked = []
-    for tool, spool in sorted(spools.items()):
-        if grams.get(tool):
-            spoolman.use(spool, grams[tool])
-            booked.append((tool, spool, grams[tool]))
-    if booked:
-        ledger[fingerprint] = now
-        ledger_path.parent.mkdir(parents=True, exist_ok=True)
+    for tool, part in parts.items():
+        if part in ledger:
+            continue
+        ledger[part] = now
         write_json(ledger_path, ledger)
+        try:
+            spoolman.use(spools[tool], grams[tool])
+        except SpoolmanError as exc:
+            if exc.refused:
+                del ledger[part]
+                write_json(ledger_path, ledger)
+            if booked or not exc.refused:
+                raise BookedInPartError(in_part(exc, spools[tool], grams[tool], booked)) from exc
+            raise
+        booked.append((tool, spools[tool], grams[tool]))
+    write_json(ledger_path, {**{k: v for k, v in ledger.items() if k not in parts.values()}, fingerprint: now})
     return booked
+
+
+def in_part(exc: SpoolmanError, spool: int, grams: float, booked: list[tuple[int, int, float]]) -> str:
+    """What the user has to know when booking stopped at this spool."""
+    text = str(exc)
+    if not exc.refused:
+        text += f". Check spool {spool} in Spoolman: its {grams:.1f} g may be booked or not"
+    if booked:
+        text += ". Booked before that: " + ", ".join(f"{g:.1f} g to spool {s}" for _, s, g in booked)
+    return text
 
 
 def read_gcode(path: Path) -> list[str]:

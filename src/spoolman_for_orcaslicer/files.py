@@ -33,6 +33,7 @@ def read_json(path: Path) -> dict | None:
 
 
 def write_json(path: Path, data: Any) -> None:
+    """Everything beyond ASCII is escaped, so 0.2.1 reads the file too when a user goes back to it."""
     tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps(data, indent=4, ensure_ascii=False) + "\n", encoding="utf-8")
+    tmp.write_text(json.dumps(data, indent=4) + "\n", encoding="utf-8")
     tmp.replace(path)

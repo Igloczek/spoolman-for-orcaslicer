@@ -11,10 +11,12 @@ import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 from spoolman_for_orcaslicer.booking import book_print
 from spoolman_for_orcaslicer.config import DEFAULTS
 from spoolman_for_orcaslicer.log import log
+from spoolman_for_orcaslicer.spoolman import SpoolmanError
 
 from .test_spoolman import RawServer, json_answer
 
@@ -52,14 +54,14 @@ class BookingStep(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
         self.gcode = self.root / "print.gcode"
-        self.gcode.write_text(GCODE)
+        self.gcode.write_text(GCODE, encoding="utf-8")
 
     def tearDown(self):
         self.tmp.cleanup()
 
     def execute(self, url, booking, **settings):
         settings = {"spoolman_url": url, "booking": booking, **settings}
-        (self.root / "settings.json").write_text(json.dumps(settings))
+        (self.root / "settings.json").write_text(json.dumps(settings), encoding="utf-8")
         done = subprocess.run(
             [sys.executable, "-c", RUN_STEP, str(self.root), str(self.gcode)],
             cwd=ROOT,
@@ -84,11 +86,11 @@ class BookingStep(unittest.TestCase):
             self.assertEqual(
                 self.execute(f"127.0.0.1:{server.port}", "printer"), ["success", "Active spool set (T0: spool 16)"]
             )
-        self.assertIn("SET_ACTIVE_SPOOL ID=16", self.gcode.read_text())
+        self.assertIn("SET_ACTIVE_SPOOL ID=16", self.gcode.read_text(encoding="utf-8"))
 
     def test_books_the_estimate_once(self):
         # booked.json holding something else than an object counts as empty.
-        (self.root / "booked.json").write_text("[1]")
+        (self.root / "booked.json").write_text("[1]", encoding="utf-8")
         with RawServer(SPOOLS) as server:
             url = f"127.0.0.1:{server.port}"
             self.assertEqual(self.execute(url, "estimate"), ["success", "Booked 12.5 g to spool 16"])
@@ -131,7 +133,7 @@ class BookPrint(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
         self.gcode = self.root / "print.gcode"
-        self.gcode.write_text(GCODE)
+        self.gcode.write_text(GCODE, encoding="utf-8")
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -155,6 +157,16 @@ class BookPrint(unittest.TestCase):
         result, _ = self.book("estimate")
         self.assertEqual((result.done, result.notice), (True, "Spoolman: booked 12.5 g to spool 16"))
         self.assertFalse(self.book("estimate")[0].done)  # booked already
+
+    def test_a_booking_that_stops_halfway_is_told_to_the_user(self):
+        lost = mock.patch("spoolman_for_orcaslicer.booking.Spoolman.use", side_effect=SpoolmanError("timed out"))
+        with lost:
+            result, logged = self.book("estimate")
+        self.assertFalse(result.done)
+        self.assertTrue(result.text.startswith("filament use not booked in full: timed out. Check spool 16"))
+        self.assertEqual(result.notice, f"Spoolman: {result.text}")
+        self.assertIn(result.text, logged)
+        self.assertFalse(self.book("estimate")[0].done)  # it may be booked: not again
 
     def test_failures_are_one_logged_reason(self):
         for booking, what in (("printer", "active spool not set"), ("estimate", "filament use not booked")):

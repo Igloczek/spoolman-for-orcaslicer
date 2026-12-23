@@ -199,7 +199,8 @@ def remove_preset(path: Path) -> None:
 
 def save_preset(path: Path, preset: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    write_json(path, preset)
+    # The .info first: when only that is written, the next sync still sees an old preset and saves it
+    # again. A new preset without its mark would stay as it is, and the cloud copy would win.
     info_path = path.with_suffix(".info")
     info = read_info(info_path)
     if info.get("setting_id"):
@@ -209,6 +210,7 @@ def save_preset(path: Path, preset: dict) -> None:
         # No .info: OrcaSlicer uploads it as new. A setting_id without sync_info would look
         # uploaded already, and the cloud sync would delete it as removed elsewhere.
         info_path.unlink(missing_ok=True)
+    write_json(path, preset)
 
 
 def filament_folder(preset_file: str, sub: str | None) -> Path:

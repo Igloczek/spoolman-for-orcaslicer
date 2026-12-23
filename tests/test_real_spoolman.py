@@ -22,7 +22,7 @@ class RealSpoolman(unittest.TestCase):
 
     def test_recorded_scenarios_replay(self):
         for path in RECORDINGS:
-            recording = json.loads(path.read_text())
+            recording = json.loads(path.read_text(encoding="utf-8"))
             with self.subTest(spoolman=recording["spoolman"]):
                 replay = Replay(recording["exchanges"])
                 try:
@@ -41,7 +41,7 @@ class RealSpoolman(unittest.TestCase):
 
     def test_real_spoolman_kept_other_fields_and_booked(self):
         for path in RECORDINGS:
-            recording = json.loads(path.read_text())
+            recording = json.loads(path.read_text(encoding="utf-8"))
             with self.subTest(spoolman=recording["spoolman"]):
                 after = recording["after"]
                 # Spoolman 0.23 replaces `extra` on PATCH: the field another tool wrote must survive.

@@ -20,4 +20,5 @@ Read in OrcaSlicer's source at v2.5.4 on 2026-12-23 (not run on Windows).
 Up to 0.2.1 the plugin wrote its presets, `state.json`, settings and `booked.json` in the system's
 encoding. `read_json` falls back to it for a file that isn't UTF-8 (else `is_ours` would take our own
 preset for the user's), and the sync writes such a preset again as UTF-8 even when nothing changed,
-because OrcaSlicer can't read it.
+because OrcaSlicer can't read it. `write_json` escapes everything beyond ASCII, so 0.2.1 still reads the
+files after a downgrade.

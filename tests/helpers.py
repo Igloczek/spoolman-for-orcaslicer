@@ -140,7 +140,7 @@ class Base(unittest.TestCase):
         return Syncer(self.spoolman, catalog(), self.profiles, self.state, per_spool=False)
 
     def profile(self, name):
-        return json.loads((self.files / f"{name}.json").read_text())
+        return json.loads((self.files / f"{name}.json").read_text(encoding="utf-8"))
 
 
 GCODE = """; HEADER_BLOCK_START

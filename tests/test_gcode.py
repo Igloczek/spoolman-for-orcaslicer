@@ -4,12 +4,14 @@ import tempfile
 import unittest
 from pathlib import Path
 from typing import ClassVar
+from unittest import mock
 
 from spoolman_for_orcaslicer.config import DEFAULT_MACRO
 from spoolman_for_orcaslicer.gcode import (
     BLOCK_BEGIN,
     BLOCK_END,
     FILAMENT_IDS,
+    BookedInPartError,
     add_active_spool,
     add_active_spool_to_file,
     book_estimate,
@@ -22,6 +24,7 @@ from spoolman_for_orcaslicer.gcode import (
     split_list,
     spools_by_tool,
 )
+from spoolman_for_orcaslicer.spoolman import SpoolmanError
 
 from .helpers import GCODE, FakeSpoolman, filament, spool
 
@@ -108,16 +111,16 @@ class ActiveSpool(unittest.TestCase):
         )
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "print.gcode"
-            path.write_text(GCODE)
+            path.write_text(GCODE, encoding="utf-8")
             self.assertEqual(add_active_spool_to_file(path, spoolman, DEFAULT_MACRO), [(0, 2), (0, 2)])
-            self.assertIn("SET_ACTIVE_SPOOL ID=2", path.read_text())
+            self.assertIn("SET_ACTIVE_SPOOL ID=2", path.read_text(encoding="utf-8"))
             self.assertEqual(sorted(p.name for p in Path(tmp).iterdir()), ["print.gcode"])
 
     def test_file_without_spoolman_profiles_untouched(self):
         spoolman = FakeSpoolman([])
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "print.gcode"
-            path.write_text("; filament start gcode\n; filament_ids = GFL99\n")
+            path.write_text("; filament start gcode\n; filament_ids = GFL99\n", encoding="utf-8")
             self.assertEqual(add_active_spool_to_file(path, spoolman, DEFAULT_MACRO), [])
             self.assertEqual(spoolman.data, [])
 
@@ -183,6 +186,53 @@ class EstimateBooking(unittest.TestCase):
     def test_same_gcode_after_a_week_is_a_new_print(self):
         self.book(self.FOOTER, ["SPOOLMAN_S16", "SPOOLMAN_7"])
         self.assertEqual(len(self.book(self.FOOTER, ["SPOOLMAN_S16", "SPOOLMAN_7"], now=1000.0 + 8 * 86400)), 2)
+
+    def booking_fails(self, spool, error, ids=("SPOOLMAN_S16", "SPOOLMAN_S17")):
+        """The message of a booking whose request for `spool` ends in `error`."""
+        use = self.spoolman.use
+
+        def failing(spool_id, grams):
+            if spool_id == spool:
+                raise error
+            use(spool_id, grams)
+
+        with mock.patch.object(self.spoolman, "use", failing), self.assertRaises(SpoolmanError) as caught:
+            self.book(self.FOOTER, list(ids))
+        return caught.exception
+
+    def test_a_refused_spool_is_booked_by_the_next_export_and_the_others_are_not_booked_twice(self):
+        error = self.booking_fails(17, SpoolmanError("HTTP 404", refused=True))
+        self.assertIsInstance(error, BookedInPartError)
+        self.assertEqual(str(error), "HTTP 404. Booked before that: 1.2 g to spool 16")
+        self.assertEqual(self.book(self.FOOTER, ["SPOOLMAN_S16", "SPOOLMAN_S17"]), [(1, 17, 0.40)])
+        self.assertEqual(self.book(self.FOOTER, ["SPOOLMAN_S16", "SPOOLMAN_S17"]), [])
+        self.assertEqual(self.spoolman.uses, [(16, 1.23), (17, 0.4)])
+
+    def test_a_spool_whose_answer_got_lost_is_not_booked_again(self):
+        error = self.booking_fails(16, SpoolmanError("timed out"))
+        self.assertIsInstance(error, BookedInPartError)
+        self.assertIn("Check spool 16 in Spoolman: its 1.2 g may be booked or not", str(error))
+        self.assertEqual(self.book(self.FOOTER, ["SPOOLMAN_S16", "SPOOLMAN_S17"]), [(1, 17, 0.40)])
+        self.assertEqual(self.book(self.FOOTER, ["SPOOLMAN_S16", "SPOOLMAN_S17"]), [])
+
+    def test_nothing_booked_is_a_plain_error(self):
+        self.assertNotIsInstance(self.booking_fails(16, SpoolmanError("HTTP 404", refused=True)), BookedInPartError)
+        self.assertEqual(len(self.book(self.FOOTER, ["SPOOLMAN_S16", "SPOOLMAN_S17"])), 2)
+
+    def test_nothing_is_booked_when_the_ledger_cannot_be_written(self):
+        self.ledger.mkdir()
+        with self.assertRaises(OSError):
+            self.book(self.FOOTER, ["SPOOLMAN_S16", "SPOOLMAN_S17"])
+        self.assertFalse(hasattr(self.spoolman, "uses"))
+
+    def test_a_weight_that_is_no_number_books_nothing(self):
+        # Booking only the other spool would pass for the whole print.
+        for weight in ("inf", "nan", "1e999"):
+            with self.subTest(weight=weight):
+                lines = [f"; filament used [g] = {weight}, 0.40\n"]
+                self.assertEqual(self.book(lines, ["SPOOLMAN_S16", "SPOOLMAN_S17"]), [])
+        self.assertFalse(hasattr(self.spoolman, "uses"))
+        self.assertFalse(self.ledger.exists())
 
     def test_other_presets_are_not_booked(self):
         self.assertEqual(self.book(self.FOOTER, ["GFL99", "Generic PLA"]), [])
