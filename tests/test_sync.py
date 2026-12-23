@@ -13,7 +13,7 @@ from unittest import mock
 import spoolman_for_orcaslicer.presets as presets_module
 import spoolman_for_orcaslicer.sync as sync_module
 from spoolman_for_orcaslicer.config import DEFAULT_MACRO, OURS, SHARE_FIELD
-from spoolman_for_orcaslicer.files import legacy_encoding, read_json, read_own_json, write_json
+from spoolman_for_orcaslicer.files import legacy_encoding, read_json, read_own_json, readable_json, write_json
 from spoolman_for_orcaslicer.gcode import add_active_spool_to_file, split_list, spools_by_tool
 from spoolman_for_orcaslicer.naming import Target, filament_preset_name, spool_preset_name, targets_for, unique_names
 from spoolman_for_orcaslicer.presets import (
@@ -28,7 +28,7 @@ from spoolman_for_orcaslicer.spoolman import Spoolman, SpoolmanError
 from spoolman_for_orcaslicer.sync import Report, Syncer, take_over_storage, upgrade_state
 from spoolman_for_orcaslicer.values import canonical
 
-from .helpers import GCODE, Base, FakeSpoolman, catalog, filament
+from .helpers import GCODE, Base, FakeSpoolman, catalog, filament, unreadable
 
 
 class Generate(Base):
@@ -293,6 +293,22 @@ class OrcaCloud(Base):
         self.syncer().sync()
         info = read_info(self.files / f"{self.NAME}.info")
         self.assertEqual((info["sync_info"], info["setting_id"]), ("update", "PCLOUD"))
+
+    def test_a_locked_info_file_is_not_deleted(self):
+        self.syncer().sync()
+        self.uploaded()
+        info = self.files / f"{self.NAME}.info"
+        self.spoolman.data[1]["filament"]["density"] = 1.3
+        with unreadable(info.name), self.assertRaises(PermissionError):
+            self.syncer().sync()
+        self.syncer().sync()
+        self.assertEqual((read_info(info)["sync_info"], read_info(info)["setting_id"]), ("update", "PCLOUD"))
+
+    def test_presets_are_loaded_even_when_the_state_cannot_be_saved(self):
+        with mock.patch.object(Syncer, "save_state", side_effect=OSError("disk full")):
+            report = self.syncer().sync()
+        self.assertEqual(report.errors, ["Couldn't save the sync state: disk full"])
+        self.assertIn(self.NAME, report.created)
 
     def test_an_interrupted_move_to_base_keeps_the_cloud_copy(self):
         self.syncer().sync()
@@ -781,6 +797,17 @@ class TakeOver(unittest.TestCase):
         take_over_storage(self.old, self.new)
         self.assertEqual([p.name for p in self.new.iterdir()], ["settings.json"])
 
+    def test_a_file_that_cannot_be_read_now_is_taken_over_later(self):
+        for name in ("settings.json", "state.json"):
+            with self.subTest(name=name), mock.patch.object(sync_module, "log") as log:
+                with unreadable(name):
+                    take_over_storage(self.old, self.new)
+                self.assertFalse((self.new / "settings.json").exists())
+                self.assertIn("next start", log.call_args.args[0])
+        take_over_storage(self.old, self.new)
+        self.assertEqual(read_json(self.new / "settings.json"), {"spoolman_url": "http://spoolman"})
+        self.assertTrue((self.new / "state.json").exists())
+
     def test_settings_come_last_because_they_end_the_takeover(self):
         written = []
 
@@ -938,8 +965,38 @@ class Encoding(SpoolProfiles):
         with self.on_windows():
             self.assertEqual(legacy_encoding(), "cp1252")
 
-    def test_a_file_that_cannot_be_read_counts_as_none(self):
-        self.assertIsNone(read_own_json(Path(self.tmp.name)))
+    def test_a_file_that_cannot_be_read_does_not_count_as_missing(self):
+        path = Path(self.tmp.name) / "a.json"
+        self.assertIsNone(read_own_json(path))
+        write_json(path, {"a": 1})
+        for read in (read_json, read_own_json, read_preset):
+            with self.subTest(read=read.__name__), unreadable("a.json"), self.assertRaises(PermissionError):
+                read(path)
+        with unreadable("a.json", reads_before=1):
+            self.assertEqual(read_own_json(path), {"a": 1})  # one read decides
+        with unreadable("a.json"):
+            self.assertEqual(readable_json(path), {})  # the settings: the plugin still has to load
+        self.assertEqual(readable_json(path), {"a": 1})
+
+    def test_locked_files_never_cost_edits_or_presets(self):
+        self.syncer().sync()
+        path = self.files / f"{self.NAME}.json"
+        preset = {**json.loads(path.read_text(encoding="utf-8")), "filament_flow_ratio": ["0.91"]}
+        path.write_text(json.dumps(preset), encoding="utf-8")
+        with unreadable(self.state.name), self.assertRaises(PermissionError):
+            self.syncer().sync()
+        with unreadable(path.name):
+            self.assertIn("preset of yours", self.syncer().sync().errors[0])  # left alone, the others go on
+        self.assertEqual(json.loads(path.read_text(encoding="utf-8")), preset)
+        self.assertEqual(self.syncer().sync().pushed, [f"{self.NAME}: filament_flow_ratio"])
+
+    def test_a_locked_file_in_the_folder_root_is_left_alone(self):
+        self.syncer().sync()
+        stray = self.files.parent / "Mine.json"
+        write_json(stray, {"name": "Mine", "filament_id": "SPOOLMAN_S4"})
+        with unreadable("Mine.json"):
+            self.assertEqual(adopt_stray_presets(self.files.parent), [])
+        self.assertTrue(stray.exists())
 
     def test_files_that_hold_no_object_read_as_none(self):
         path = Path(self.tmp.name) / "x.json"

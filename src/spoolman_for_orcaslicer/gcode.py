@@ -237,14 +237,15 @@ def book_estimate(
     """Book the slicer's estimate of each Spoolman spool's use to it, once per G-code.
     Returns (tool, spool, grams) booked.
 
-    The ledger has each tool before its request goes out: when booking stops halfway, or an answer gets
-    lost, the next export of the same G-code books only the tools that certainly aren't booked."""
+    The ledger has each tool before its request goes out, as <fingerprint>:<tool>?<spool>, and without
+    the ?<spool> once it is booked. When booking stops halfway, or an answer gets lost, the next export of
+    the same G-code books only the tools that certainly aren't booked and names those that may be."""
     if not any(spool_of_preset(i) is not None or filament_of_preset(i) is not None for i in filament_ids):
         return []
     now = time.time() if now is None else now
     ledger = {
         k: v
-        for k, v in read_ledger(ledger_path).items()
+        for k, v in (read_own_json(ledger_path) or {}).items()
         if isinstance(v, (int, float)) and now - v < BOOKED_DAYS * 86400
     }
     fingerprint = gcode_fingerprint(lines)
@@ -256,11 +257,16 @@ def book_estimate(
     if not parts:
         return []
     ledger_path.parent.mkdir(parents=True, exist_ok=True)
-    booked = []
+    booked, unconfirmed = [], []
     for tool, part in parts.items():
         if part in ledger:
             continue
-        ledger[part] = now
+        spool = next((k.rpartition("?")[2] for k in ledger if k.startswith(f"{part}?")), None)
+        if spool is not None:
+            unconfirmed.append(check_spool(spool, grams[tool]))
+            continue
+        pending = f"{part}?{spools[tool]}"
+        ledger[pending] = now
         use = f"{grams[tool]:.1f} g to spool {spools[tool]}"
         todo = ""
         try:
@@ -271,33 +277,37 @@ def book_estimate(
         except SpoolmanError as exc:
             error = exc
             if exc.refused:
-                del ledger[part]
+                del ledger[pending]
                 failed = save_error(ledger_path, ledger)
                 if failed:
                     todo = f". Book {use} in Spoolman yourself: the next export will skip it ({failed})"
             else:
-                todo = f". Check spool {spools[tool]} in Spoolman: its {grams[tool]:.1f} g may be booked or not"
+                todo = f". {check_spool(spools[tool], grams[tool])}"
         else:
+            del ledger[pending]
+            ledger[part] = now
             booked.append((tool, spools[tool], grams[tool]))
             continue
         if not booked and not todo:
             raise error
-        before = ", ".join(f"{g:.1f} g to spool {s}" for _, s, g in booked)
-        raise BookedInPartError(f"{error}{todo}" + (f". Booked before that: {before}" if before else "")) from error
-    # The entries of the tools stay when this fails, and say the same.
-    done = {**{k: v for k, v in ledger.items() if k not in parts.values()}, fingerprint: now}
+        raise BookedInPartError(f"{error}{todo}{booked_list('Booked before that', booked)}") from error
+    # When this fails the entries of the tools stay; the last one asks to check a booked spool.
+    done = {**{k: v for k, v in ledger.items() if not k.startswith(f"{fingerprint}:")}, fingerprint: now}
     failed = save_error(ledger_path, done)
     if failed:
         log(f"couldn't tidy up the list of booked prints: {failed}")
+    if unconfirmed:
+        what = ". ".join(["an earlier booking of this print wasn't confirmed", *unconfirmed])
+        raise BookedInPartError(what + booked_list("Booked now", booked))
     return booked
 
 
-def read_ledger(path: Path) -> dict:
-    """Raises OSError when the ledger exists but can't be read now (locked by another program): taken for
-    empty, it would be replaced, and prints booked before would be booked again."""
-    if path.exists():
-        path.read_bytes()
-    return read_own_json(path) or {}
+def check_spool(spool: int | str, grams: float) -> str:
+    return f"Check spool {spool} in Spoolman: its {grams:.1f} g may be booked or not"
+
+
+def booked_list(label: str, booked: list[tuple[int, int, float]]) -> str:
+    return f". {label}: " + ", ".join(f"{g:.1f} g to spool {s}" for _, s, g in booked) if booked else ""
 
 
 def save_error(path: Path, data: dict) -> OSError | None:

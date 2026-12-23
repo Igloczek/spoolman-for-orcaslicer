@@ -7,7 +7,7 @@ from html import escape
 from pathlib import Path
 
 from .config import BOOKING, DEFAULT_MACRO, DEFAULTS, LEGACY_KEYS, MODES, RESYNC_SECONDS
-from .files import read_own_json, write_json
+from .files import readable_json, write_json
 from .gcode import clean_macro
 from .log import log
 from .orca_host import can_drive_orca, message, notify, orca, run_command, system_catalog
@@ -40,12 +40,11 @@ class Plugin:
             old = cls.storage.parent / key
             if (old / "settings.json").exists():
                 take_over_storage(old, cls.storage)
-                log(f"took over settings from {key}")
                 return
 
     @classmethod
     def settings(cls) -> dict:
-        saved = dict(read_own_json(cls.storage / "settings.json") or {}) if cls.storage else {}
+        saved = readable_json(cls.storage / "settings.json") if cls.storage else {}
         if "booking" not in saved and "set_active_spool" in saved:  # settings of 0.x / early 1.0
             saved["booking"] = "printer" if saved["set_active_spool"] else "off"
         saved.pop("set_active_spool", None)

@@ -9,6 +9,7 @@ from pathlib import Path
 from .catalog import Catalog
 from .config import EXTRA_PREFIX, SYNCED
 from .files import read_json, read_own_json, write_json
+from .log import log
 from .naming import Target, targets_for
 from .presets import (
     adopt_stray_presets,
@@ -241,7 +242,10 @@ class Syncer:
                 # Keep watching it: OrcaSlicer may write it back once from memory before restarting.
                 new_state[key] = {"name": known["name"], "removed": True}
 
-        self.save_state(new_state)
+        try:
+            self.save_state(new_state)
+        except OSError as exc:  # the presets are written: OrcaSlicer still has to load them
+            report.errors.append(f"Couldn't save the sync state: {exc}")
         return report
 
     @staticmethod
@@ -269,11 +273,16 @@ class Syncer:
 def take_over_storage(old: Path, new: Path) -> None:
     """Copy settings and sync state from the folder of the plugin's earlier name. The settings come last:
     once they exist the takeover counts as done, and without the state a sync can't tell edits."""
-    new.mkdir(parents=True, exist_ok=True)
-    state = read_own_json(old / "state.json")
-    if state is not None:
-        write_json(new / "state.json", upgrade_state(state))
-    write_json(new / "settings.json", read_own_json(old / "settings.json") or {})
+    try:
+        settings, state = read_own_json(old / "settings.json"), read_own_json(old / "state.json")
+        new.mkdir(parents=True, exist_ok=True)
+        if state is not None:
+            write_json(new / "state.json", upgrade_state(state))
+        write_json(new / "settings.json", settings or {})
+    except OSError as exc:
+        log(f"couldn't take over the settings from {old.name}, the next start tries again: {exc}")
+    else:
+        log(f"took over settings from {old.name}")
 
 
 def upgrade_state(state: dict) -> dict:

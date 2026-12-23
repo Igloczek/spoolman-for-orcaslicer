@@ -7,6 +7,8 @@ import locale
 from pathlib import Path
 from typing import Any
 
+from .log import log
+
 
 def legacy_encoding() -> str:
     """The system's encoding, which the plugin wrote its files in up to 0.2.1 (cp1252 on most Windows)."""
@@ -16,29 +18,47 @@ def legacy_encoding() -> str:
     return "utf-8" if encoding in ("ANSI_X3.4-1968", "US-ASCII") else encoding
 
 
-def read_json(path: Path, encoding: str = "utf-8") -> dict | None:
-    """The JSON object in a file; None when there is none."""
+def read_file(path: Path) -> bytes | None:
+    """None for a missing file. One that can't be read now (another program locks it) raises OSError:
+    taken for missing, it would be replaced and what it holds lost."""
     try:
-        data = json.loads(path.read_text(encoding=encoding))
-    except (OSError, ValueError, RecursionError):
+        return path.read_bytes()
+    except FileNotFoundError:
+        return None
+
+
+def json_object(raw: bytes, encoding: str = "utf-8") -> dict | None:
+    try:
+        data = json.loads(raw.decode(encoding))
+    except (ValueError, RecursionError):
         return None
     return data if isinstance(data, dict) else None
 
 
-def is_ascii(path: Path) -> bool:
-    """True for a file that can't be read too. Checked before the system's encoding is used: looking up a codec can
-    import a module, and OrcaSlicer asks the user whether the plugin may do that."""
-    try:
-        return path.read_bytes().isascii()
-    except OSError:
-        return True
+def read_json(path: Path) -> dict | None:
+    """The JSON object in a file; None when there is none."""
+    raw = read_file(path)
+    return None if raw is None else json_object(raw)
 
 
 def read_own_json(path: Path) -> dict | None:
     """A file only the plugin writes: its settings, state or ledger. write_json writes ASCII, so other
     characters come from 0.2.1. Its encoding goes first: such bytes can be valid UTF-8 for other text."""
-    data = None if is_ascii(path) else read_json(path, legacy_encoding())
-    return read_json(path) if data is None else data
+    raw = read_file(path)
+    if raw is None:
+        return None
+    # Only then: looking up a codec can import a module, and OrcaSlicer asks the user whether it may.
+    data = None if raw.isascii() else json_object(raw, legacy_encoding())
+    return json_object(raw) if data is None else data
+
+
+def readable_json(path: Path) -> dict:
+    """read_own_json for the settings: the plugin loads without them too."""
+    try:
+        return read_own_json(path) or {}
+    except OSError as exc:
+        log(f"can't read {path.name}: {exc}")
+        return {}
 
 
 def write_json(path: Path, data: Any) -> None:

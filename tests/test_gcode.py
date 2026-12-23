@@ -28,7 +28,7 @@ from spoolman_for_orcaslicer.gcode import (
 )
 from spoolman_for_orcaslicer.spoolman import SpoolmanError
 
-from .helpers import GCODE, FakeSpoolman, filament, spool
+from .helpers import GCODE, FakeSpoolman, filament, spool, unreadable
 
 
 class ChooseSpool(unittest.TestCase):
@@ -189,6 +189,20 @@ class EstimateBooking(unittest.TestCase):
         self.book(self.FOOTER, ["SPOOLMAN_S16", "SPOOLMAN_7"])
         self.assertEqual(len(self.book(self.FOOTER, ["SPOOLMAN_S16", "SPOOLMAN_7"], now=1000.0 + 8 * 86400)), 2)
 
+    UNCONFIRMED = (
+        "an earlier booking of this print wasn't confirmed. Check spool 16 in Spoolman: its 1.2 g may be booked or not"
+    )
+
+    def test_a_booking_orcaslicer_stopped_in_is_reported_by_the_next_export(self):
+        stops = mock.patch.object(self.spoolman, "use", mock.Mock(side_effect=KeyboardInterrupt), create=True)
+        with stops, self.assertRaises(KeyboardInterrupt):
+            self.book(["; filament used [g] = 1.23\n"], ["SPOOLMAN_S16"])
+        with self.assertRaises(BookedInPartError) as caught:
+            self.book(["; filament used [g] = 1.23\n"], ["SPOOLMAN_S17"])  # another spool in the slot by now
+        self.assertIn("Check spool 16 in Spoolman", str(caught.exception))
+        self.assertEqual(self.book(["; filament used [g] = 1.23\n"], ["SPOOLMAN_S16"]), [])  # said once
+        self.assertFalse(hasattr(self.spoolman, "uses"))
+
     def booking_fails(self, spool, error, ids=("SPOOLMAN_S16", "SPOOLMAN_S17")):
         """The message of a booking whose request for `spool` ends in `error`."""
         use = self.spoolman.use
@@ -214,7 +228,10 @@ class EstimateBooking(unittest.TestCase):
         error = self.booking_fails(16, SpoolmanError("timed out"))
         self.assertIsInstance(error, BookedInPartError)
         self.assertIn("Check spool 16 in Spoolman: its 1.2 g may be booked or not", str(error))
-        self.assertEqual(self.book(self.FOOTER, ["SPOOLMAN_S16", "SPOOLMAN_S17"]), [(1, 17, 0.40)])
+        with self.assertRaises(BookedInPartError) as caught:
+            self.book(self.FOOTER, ["SPOOLMAN_S16", "SPOOLMAN_S17"])
+        self.assertEqual(str(caught.exception), self.UNCONFIRMED + ". Booked now: 0.4 g to spool 17")
+        self.assertEqual(self.spoolman.uses, [(17, 0.4)])
         self.assertEqual(self.book(self.FOOTER, ["SPOOLMAN_S16", "SPOOLMAN_S17"]), [])
 
     def test_nothing_booked_is_a_plain_error(self):
@@ -243,12 +260,15 @@ class EstimateBooking(unittest.TestCase):
         with self.ledger_fails_at(2), self.assertRaises(BookedInPartError) as caught:
             self.book(self.FOOTER, ["SPOOLMAN_S16", "SPOOLMAN_S17"])
         self.assertEqual(str(caught.exception), "disk full. Booked before that: 1.2 g to spool 16")
-        self.assertEqual(self.book(self.FOOTER, ["SPOOLMAN_S16", "SPOOLMAN_S17"]), [(1, 17, 0.40)])
+        with self.assertRaisesRegex(BookedInPartError, "Check spool 16"):  # all the ledger knows
+            self.book(self.FOOTER, ["SPOOLMAN_S16", "SPOOLMAN_S17"])
+        self.assertEqual(self.spoolman.uses, [(16, 1.23), (17, 0.4)])
 
     def test_everything_booked_is_a_success_even_when_the_last_save_fails(self):
         with self.ledger_fails_at(3):
             self.assertEqual(len(self.book(self.FOOTER, ["SPOOLMAN_S16", "SPOOLMAN_S17"])), 2)
-        self.assertEqual(self.book(self.FOOTER, ["SPOOLMAN_S16", "SPOOLMAN_S17"]), [])
+        with self.assertRaisesRegex(BookedInPartError, "Check spool 17"):  # all the ledger knows
+            self.book(self.FOOTER, ["SPOOLMAN_S16", "SPOOLMAN_S17"])
         self.assertEqual(len(self.spoolman.uses), 2)
 
     def test_a_refused_spool_the_ledger_keeps_has_to_be_booked_by_hand(self):
@@ -259,14 +279,14 @@ class EstimateBooking(unittest.TestCase):
             str(error),
             "HTTP 404. Book 1.2 g to spool 16 in Spoolman yourself: the next export will skip it (disk full)",
         )
-        self.assertEqual(self.book(self.FOOTER, ["SPOOLMAN_S16", "SPOOLMAN_S17"]), [(1, 17, 0.40)])
+        with self.assertRaises(BookedInPartError):
+            self.book(self.FOOTER, ["SPOOLMAN_S16", "SPOOLMAN_S17"])
+        self.assertEqual(self.spoolman.uses, [(17, 0.4)])
 
     def test_a_ledger_that_cannot_be_read_now_is_kept(self):
         self.book(self.FOOTER, ["SPOOLMAN_S16", "SPOOLMAN_S17"])
         kept = self.ledger.read_bytes()
-        locked = mock.patch.object(Path, "read_bytes", side_effect=PermissionError("locked"))
-        locked_text = mock.patch.object(Path, "read_text", side_effect=PermissionError("locked"))
-        with locked, locked_text, self.assertRaises(PermissionError):
+        with unreadable("booked.json"), self.assertRaises(PermissionError):
             self.book(self.FOOTER, ["SPOOLMAN_S16", "SPOOLMAN_S17"])
         self.assertEqual(self.ledger.read_bytes(), kept)
         self.assertEqual(self.book(self.FOOTER, ["SPOOLMAN_S16", "SPOOLMAN_S17"]), [])
