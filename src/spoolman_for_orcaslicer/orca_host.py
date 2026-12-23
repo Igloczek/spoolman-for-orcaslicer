@@ -64,8 +64,7 @@ def message(text: str, icon: str = "info") -> None:
 
 def notify(text: str) -> None:
     try:
-        levels = getattr(orca.host.ui, "NotificationLevel", None) or orca.NotificationLevel
-        orca.host.ui.push_notification(levels.Info, text)
+        orca.host.ui.push_notification(orca.host.ui.NotificationLevel.RegularNotificationLevel, text)
     except Exception as exc:
         log(f"notification failed: {exc}: {text}")
 

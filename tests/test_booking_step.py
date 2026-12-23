@@ -35,7 +35,10 @@ orca = types.ModuleType("orca")
 orca.script = space(ScriptPluginCapabilityBase=object)
 orca.slicing = space(SlicingPipelineCapabilityBase=object, Step=space(psGCodePostProcess=1))
 orca.base, orca.plugin, orca.ExecutionResult = object, lambda cls: cls, Result
-orca.host = space(plugin=space(storage=lambda: storage))
+# The level's name as in OrcaSlicer 2.5.0 to 2.6 nightlies (PluginHostUi.cpp).
+ui = space(NotificationLevel=space(RegularNotificationLevel="regular"))
+ui.push_notification = lambda level, text: print("NOTIFICATION", level, text)
+orca.host = space(plugin=space(storage=lambda: storage), ui=ui)
 sys.modules["orca"] = orca
 
 import tests
@@ -71,6 +74,7 @@ class BookingStep(unittest.TestCase):
         )
         self.assertEqual(done.returncode, 0, f"the export failed: {done.stderr[-300:]}")
         self.assertNotIn("s3cret", done.stdout + done.stderr)
+        self.printed = done.stdout
         return json.loads(done.stdout.splitlines()[-1])
 
     def assert_skipped(self, url, reason="", **settings):
@@ -94,6 +98,7 @@ class BookingStep(unittest.TestCase):
         with RawServer(SPOOLS) as server:
             url = f"127.0.0.1:{server.port}"
             self.assertEqual(self.execute(url, "estimate"), ["success", "Booked 12.5 g to spool 16"])
+            self.assertIn("NOTIFICATION regular Spoolman: booked 12.5 g to spool 16", self.printed)
             self.assertEqual(self.execute(url, "estimate")[0], "skipped")
             self.assertEqual(sum(r.startswith("PUT /api/v1/spool/16/use ") for r in server.requests), 1)
 
