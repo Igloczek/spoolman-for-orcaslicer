@@ -206,7 +206,7 @@ class HostileAnswers(unittest.TestCase):
             self.call(json_answer(b""))
 
     def test_extra_fields_are_not_replaced_when_the_current_ones_are_unknown(self):
-        for body in (b"", b"[]", b'{"extra": 5}'):
+        for body in (b"", b"[]", b"{}", *(b'{"extra": %s}' % extra for extra in (b"5", b"0", b"null", b'""', b"[]"))):
             with self.subTest(body=body), RawServer(json_answer(body)) as server:
                 with self.assertRaisesRegex(SpoolmanError, "unexpected answer"):
                     Spoolman(f"http://127.0.0.1:{server.port}").set_filament_extra(1, {"orca_x": "1"})

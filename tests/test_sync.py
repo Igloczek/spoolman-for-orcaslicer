@@ -311,6 +311,32 @@ class OrcaCloud(Base):
         self.assertEqual(report.errors, ["Couldn't save the sync state: disk full"])
         self.assertIn(self.NAME, report.created)
 
+    def adopt(self, root_info, base_info, base_preset):
+        """The .info a preset has in base/ after its copy in the folder root was adopted."""
+        self.syncer().sync()
+        base = self.files / f"{self.NAME}.json"
+        stray = self.files.parent / base.name
+        stray.write_bytes(base.read_bytes())
+        os.utime(stray, (base.stat().st_mtime - 60,) * 2)
+        if base_preset:
+            write_json(base, {**read_json(base), "filament_flow_ratio": ["0.91"]})
+        else:
+            base.unlink()
+        write_info(stray.with_suffix(".info"), root_info)
+        if base_info:
+            write_info(base.with_suffix(".info"), base_info)
+        adopt_stray_presets(self.files.parent)
+        self.assertEqual((stray.exists(), stray.with_suffix(".info").exists()), (False, False))
+        return read_info(base.with_suffix(".info"))
+
+    def test_a_moved_preset_keeps_its_own_cloud_copy(self):
+        info = self.adopt({"setting_id": "PROOT"}, {"setting_id": "PGONE", "sync_info": "delete"}, base_preset=False)
+        self.assertEqual((info["setting_id"], info["sync_info"]), ("PROOT", ""))
+
+    def test_a_newer_preset_that_gets_the_cloud_copy_is_uploaded(self):
+        info = self.adopt({"setting_id": "PROOT"}, None, base_preset=True)
+        self.assertEqual((info["setting_id"], info["sync_info"]), ("PROOT", "update"))
+
     def test_a_move_to_base_interrupted_anywhere_keeps_the_cloud_copy(self):
         self.syncer().sync()
         self.uploaded()

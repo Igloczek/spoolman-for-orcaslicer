@@ -178,6 +178,10 @@ def is_ours(path: Path) -> bool:
     return written_by_us(path) and written_by_us(root_copy)
 
 
+def marked_for_upload(info: dict[str, str]) -> dict[str, str]:
+    return {**info, "sync_info": "update", "updated_time": str(int(time.time()))}
+
+
 def copy_file(source: Path, target: Path) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
     tmp = target.with_name(target.name + ".tmp")
@@ -207,11 +211,15 @@ def adopt_stray_presets(folder: Path) -> list[str]:
         if not written_by_us(target):
             continue  # a preset of the user's has this name in base/: leave both alone
         newer = target.exists() and stray.stat().st_mtime > target.stat().st_mtime
-        if not target.exists():
-            copy_file(stray, target)  # the copy OrcaSlicer loaded: nothing changes for it
         info, target_info = stray.with_suffix(".info"), target.with_suffix(".info")
+        if not target.exists():
+            if info.exists():
+                target_info.unlink(missing_ok=True)  # of a preset removed before
+            copy_file(stray, target)  # the copy OrcaSlicer loaded: nothing changes for it
         if info.exists() and not target_info.exists():
-            copy_file(info, target_info)
+            known = read_info(info)
+            same = target.read_bytes() == stray.read_bytes()
+            write_info(target_info, known if same or not known.get("setting_id") else marked_for_upload(known))
         if newer:
             save_preset(target, data)  # marks a cloud copy for upload
             replaced.append(stray.stem)
@@ -240,7 +248,7 @@ def save_preset(path: Path, preset: dict) -> None:
     info = read_info(info_path)
     if info.get("setting_id"):
         # In the Orca Cloud already: mark this version for upload, or the cloud copy wins.
-        write_info(info_path, {**info, "sync_info": "update", "updated_time": str(int(time.time()))})
+        write_info(info_path, marked_for_upload(info))
     else:
         # No .info: OrcaSlicer uploads it as new. A setting_id without sync_info would look
         # uploaded already, and the cloud sync would delete it as removed elsewhere.

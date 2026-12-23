@@ -220,9 +220,9 @@ class Spoolman:
         """
         path = f"/api/v1/filament/{int(filament_id)}"
         filament = self.request("GET", path)
-        if not isinstance(filament, dict) or not isinstance(filament.get("extra") or {}, dict):
+        if not isinstance(filament, dict) or not isinstance(filament.get("extra"), dict):
             raise self.unexpected("GET", path)  # patching now would drop the fields it didn't give
-        current = dict(filament.get("extra") or {})
+        current = dict(filament["extra"])
         for key, value in extra.items():
             if value is None:
                 current.pop(key, None)

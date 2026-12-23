@@ -295,7 +295,12 @@ def book_estimate(
         if not booked and not todo:
             raise error
         raise BookedInPartError(f"{error}{todo}{booked_list('Booked before that', booked)}") from error
-    done = {**{k: v for k, v in ledger.items() if not k.startswith(f"{fingerprint}:")}, fingerprint: now}
+    ours = {key: at for key, at in ledger.items() if key.startswith(f"{fingerprint}:")}
+    done = {key: at for key, at in ledger.items() if key not in ours}
+    if earlier:  # said once; a tool that couldn't be tried now still can be
+        done.update({key.partition("?")[0]: at for key, at in ours.items()})
+    else:
+        done[fingerprint] = now
     failed = save_error(ledger_path, done)
     if failed:
         log(f"couldn't tidy up the list of booked prints: {failed}")

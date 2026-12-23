@@ -203,11 +203,11 @@ class EstimateBooking(unittest.TestCase):
         self.assertEqual(self.book(["; filament used [g] = 1.23\n"], ["SPOOLMAN_S16"]), [])  # said once
         self.assertFalse(hasattr(self.spoolman, "uses"))
 
-    def stopped_in_the_first(self):
-        """OrcaSlicer stops while spool 16 is being booked."""
+    def stopped_in_the_first(self, ids=("SPOOLMAN_S16", "SPOOLMAN_S17")):
+        """OrcaSlicer stops while the first spool is being booked."""
         stops = mock.patch.object(self.spoolman, "use", mock.Mock(side_effect=KeyboardInterrupt), create=True)
         with stops, self.assertRaises(KeyboardInterrupt):
-            self.book(self.FOOTER, ["SPOOLMAN_S16", "SPOOLMAN_S17"])
+            self.book(self.FOOTER, list(ids))
 
     def test_an_unconfirmed_spool_is_named_when_another_fails_too(self):
         for refused in (True, False):
@@ -229,6 +229,16 @@ class EstimateBooking(unittest.TestCase):
                     self.book(self.FOOTER, ids)
                 self.assertIn(self.UNCONFIRMED, str(caught.exception))
                 self.assertEqual(self.book(self.FOOTER, ids), [])  # said once
+
+    def test_a_spool_never_tried_is_still_booked_after_the_report(self):
+        both = ["SPOOLMAN_7", "SPOOLMAN_7"]  # per filament: Spoolman's list tells the spool
+        self.stopped_in_the_first(both)
+        with mock.patch.object(self.spoolman, "spools", lambda: []):  # both archived for a while
+            with self.assertRaises(BookedInPartError):
+                self.book(self.FOOTER, both)
+            self.assertEqual(self.book(self.FOOTER, both), [])  # said once
+        self.assertEqual(self.book(self.FOOTER, both), [(1, 17, 0.40)])
+        self.assertEqual(self.book(self.FOOTER, both), [])
 
     def booking_fails(self, spool, error, ids=("SPOOLMAN_S16", "SPOOLMAN_S17")):
         """The message of a booking whose request for `spool` ends in `error`."""
