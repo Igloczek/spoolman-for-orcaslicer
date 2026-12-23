@@ -31,7 +31,7 @@ class Build(unittest.TestCase):
         block = re.match(r"# /// script\n((?:# .*\n)+)# ///\n", self.text)
         self.assertIsNotNone(block, "the file must start with a PEP 723 block")
         fields = dict(re.findall(r'^# (\w+) = "(.*)"$', block.group(1), re.M))
-        project = (ROOT / "pyproject.toml").read_text()
+        project = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
         # The release workflow builds an alpha with the tag's version; pyproject.toml keeps the stable one.
         version = os.environ.get("SPOOLMAN_PLUGIN_VERSION") or re.search(r'^version = "(.+)"$', project, re.M).group(1)
         self.assertEqual(fields["name"], "Spoolman for OrcaSlicer")
@@ -43,12 +43,12 @@ class Build(unittest.TestCase):
         bundle = build.defined_names(ast.parse(self.text))
         for module in PACKAGE.glob("*.py"):
             if module.stem not in build.SKIP:
-                missing = build.defined_names(ast.parse(module.read_text())) - bundle
+                missing = build.defined_names(ast.parse(module.read_text(encoding="utf-8"))) - bundle
                 self.assertFalse(missing, f"{module.name}: {missing}")
 
     def test_assets_are_inlined(self):
         self.assertNotRegex(self.text, r"\basset\(")
-        self.assertIn((PACKAGE / "assets" / "settings.html").read_text().rstrip("\n"), self.text)
+        self.assertIn((PACKAGE / "assets" / "settings.html").read_text(encoding="utf-8").rstrip("\n"), self.text)
 
     def test_imports_without_orcaslicer(self):
         spec = importlib.util.spec_from_file_location("built_plugin", self.path)
@@ -59,7 +59,7 @@ class Build(unittest.TestCase):
         finally:
             del sys.modules["built_plugin"]
         self.assertIsNone(module.orca)
-        self.assertEqual(module.ICON_INLINE, (PACKAGE / "assets" / "icon.svg").read_text().rstrip("\n"))
+        self.assertEqual(module.ICON_INLINE, (PACKAGE / "assets" / "icon.svg").read_text(encoding="utf-8").rstrip("\n"))
 
     def test_refuses_a_name_two_modules_define(self):
         trees = {"a": ast.parse("X = 1"), "b": ast.parse("X = 2")}

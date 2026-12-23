@@ -8,7 +8,7 @@ from typing import Any
 
 from .catalog import Catalog, closest_system_profile
 from .config import EXTRA_PREFIX, ID_PREFIX, NOT_COPIED, OURS, PERCENTS, PLATE_TEMPS, SYNCED
-from .files import read_json, write_json
+from .files import json_object, legacy_encoding, read_file, write_json
 from .naming import material_of, vendor_of, without_plus
 from .spoolman import SpoolmanError
 from .values import as_setting, canonical, decode_extra
@@ -98,22 +98,29 @@ def merge(built: dict, saved: dict | None, edits: list[str]) -> dict:
 
 
 def read_info(path: Path) -> dict[str, str]:
-    """An OrcaSlicer .info file (its Orca Cloud bookkeeping) as a dict."""
+    """An OrcaSlicer .info file (its Orca Cloud bookkeeping) as a dict. Bytes that aren't UTF-8 survive
+    a read and write_info."""
     info = {}
     try:
-        for line in path.read_text().splitlines():
+        for line in path.read_text(encoding="utf-8", errors="surrogateescape").splitlines():
             key, sep, value = line.partition("=")
             if sep:
                 info[key.strip()] = value.strip()
-    except OSError:
+    except FileNotFoundError:
         pass
     return info
 
 
 def write_info(path: Path, info: dict[str, str]) -> None:
-    path.write_text(
-        "".join(f"{k} = {info.get(k, '')}\n" for k in ("sync_info", "user_id", "setting_id", "base_id", "updated_time"))
+    tmp = path.with_name(path.name + ".tmp")  # half a file would lose the setting_id, the link to the cloud copy
+    tmp.write_text(
+        "".join(
+            f"{k} = {info.get(k, '')}\n" for k in ("sync_info", "user_id", "setting_id", "base_id", "updated_time")
+        ),
+        encoding="utf-8",
+        errors="surrogateescape",
     )
+    tmp.replace(path)
 
 
 # OrcaSlicer keeps a user preset without a parent (every preset of this plugin) in this subfolder of
@@ -131,12 +138,37 @@ def preset_path(folder: Path, name: str) -> Path:
     return path
 
 
+def read_preset(path: Path) -> dict | None:
+    """A preset file. OrcaSlicer's and ours are UTF-8; one 0.2.1 wrote is in the system's encoding. Text
+    that is valid in both is told apart by the name, which is the file's, then by the order of the keys:
+    OrcaSlicer sorts them, 0.2.1 didn't."""
+    raw = read_file(path)
+    if raw is None:
+        return None
+    data = json_object(raw)
+    legacy = None if raw.isascii() else json_object(raw, legacy_encoding())
+    if data is None or legacy is None:
+        return legacy if data is None else data
+    named = [d for d in (data, legacy) if d.get("name") == path.stem]
+    if len(named) == 1:
+        return named[0]
+    return legacy if named and list(data) != sorted(data) else data
+
+
+def has_our_id(preset: dict) -> bool:
+    return str(preset.get("filament_id", "")).startswith(ID_PREFIX)
+
+
 def written_by_us(path: Path) -> bool:
-    """True for a missing file or one this plugin wrote; never a preset the user made."""
+    """True for a missing file or one this plugin wrote; never a preset the user made, or one that
+    can't be read."""
     if not path.exists():
         return True
-    data = read_json(path)
-    return isinstance(data, dict) and str(data.get("filament_id", "")).startswith(ID_PREFIX)
+    try:
+        data = read_preset(path)
+    except OSError:
+        return False
+    return data is not None and has_our_id(data)
 
 
 def is_ours(path: Path) -> bool:
@@ -146,12 +178,15 @@ def is_ours(path: Path) -> bool:
     return written_by_us(path) and written_by_us(root_copy)
 
 
-def move_preset(source: Path, target: Path) -> None:
-    """Move a preset file and its .info."""
+def marked_for_upload(info: dict[str, str]) -> dict[str, str]:
+    return {**info, "sync_info": "update", "updated_time": str(int(time.time()))}
+
+
+def copy_file(source: Path, target: Path) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
-    source.replace(target)
-    if source.with_suffix(".info").exists():
-        source.with_suffix(".info").replace(target.with_suffix(".info"))
+    tmp = target.with_name(target.name + ".tmp")
+    tmp.write_bytes(source.read_bytes())
+    tmp.replace(target)
 
 
 def adopt_stray_presets(folder: Path) -> list[str]:
@@ -160,23 +195,37 @@ def adopt_stray_presets(folder: Path) -> list[str]:
     Where both copies exist, OrcaSlicer loaded the one in base/. The newer copy stays: a newer root
     copy is the plugin's last update, which never reached OrcaSlicer; a newer base/ copy was saved in
     OrcaSlicer, and the sync takes its edits as usual. Returns the names of the presets whose base/
-    copy was replaced: OrcaSlicer has to load them again."""
+    copy was replaced: OrcaSlicer has to load them again.
+
+    OrcaSlicer takes an .info without its preset for a request to delete the cloud copy. So both files
+    are copied before the .info and then the preset go; an interrupted move is finished the next time."""
     replaced = []
     for stray in sorted(folder.glob("*.json")):
-        data = read_json(stray)
-        if not (isinstance(data, dict) and str(data.get("filament_id", "")).startswith(ID_PREFIX)):
+        try:
+            data = read_preset(stray)
+        except OSError:
+            continue
+        if data is None or not has_our_id(data):
             continue  # the user's own preset
         target = folder / BASE_FOLDER / stray.name
-        if not target.exists():
-            move_preset(stray, target)  # the copy OrcaSlicer loaded: nothing changes for it
-        elif not written_by_us(target):
+        if not written_by_us(target):
             continue  # a preset of the user's has this name in base/: leave both alone
-        elif stray.stat().st_mtime > target.stat().st_mtime:
+        newer = target.exists() and stray.stat().st_mtime > target.stat().st_mtime
+        info, target_info = stray.with_suffix(".info"), target.with_suffix(".info")
+        if not target.exists():
+            if info.exists():
+                target_info.unlink(missing_ok=True)  # of a preset removed before
+            copy_file(stray, target)  # the copy OrcaSlicer loaded: nothing changes for it
+        if info.exists() and not target_info.exists():
+            known = read_info(info)
+            same = target.read_bytes() == stray.read_bytes()
+            write_info(target_info, known if same or not known.get("setting_id") else marked_for_upload(known))
+        if newer:
             save_preset(target, data)  # marks a cloud copy for upload
-            stray.unlink()
             replaced.append(stray.stem)
-        else:
-            stray.unlink()
+        if read_info(info).get("setting_id") == read_info(target_info).get("setting_id"):
+            info.unlink(missing_ok=True)
+        remove_preset(stray)  # and a second cloud copy of it, if it has one
     return replaced
 
 
@@ -194,16 +243,18 @@ def remove_preset(path: Path) -> None:
 
 def save_preset(path: Path, preset: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    write_json(path, preset)
+    # The .info first: when only that is written, the next sync still sees an old preset and saves it
+    # again. A new preset without its mark would stay as it is, and the cloud copy would win.
     info_path = path.with_suffix(".info")
     info = read_info(info_path)
     if info.get("setting_id"):
         # In the Orca Cloud already: mark this version for upload, or the cloud copy wins.
-        write_info(info_path, {**info, "sync_info": "update", "updated_time": str(int(time.time()))})
+        write_info(info_path, marked_for_upload(info))
     else:
         # No .info: OrcaSlicer uploads it as new. A setting_id without sync_info would look
         # uploaded already, and the cloud sync would delete it as removed elsewhere.
         info_path.unlink(missing_ok=True)
+    write_json(path, preset)
 
 
 def filament_folder(preset_file: str, sub: str | None) -> Path:

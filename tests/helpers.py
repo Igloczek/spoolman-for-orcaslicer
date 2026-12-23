@@ -4,7 +4,9 @@ import copy
 import json
 import tempfile
 import unittest
+from contextlib import contextmanager
 from pathlib import Path
+from unittest import mock
 
 from spoolman_for_orcaslicer.catalog import Catalog, SystemFilament
 from spoolman_for_orcaslicer.config import SYNCED
@@ -140,7 +142,7 @@ class Base(unittest.TestCase):
         return Syncer(self.spoolman, catalog(), self.profiles, self.state, per_spool=False)
 
     def profile(self, name):
-        return json.loads((self.files / f"{name}.json").read_text())
+        return json.loads((self.files / f"{name}.json").read_text(encoding="utf-8"))
 
 
 GCODE = """; HEADER_BLOCK_START
@@ -157,3 +159,24 @@ T0
 ; filament_ids = SPOOLMAN_3;GFL99
 ; CONFIG_BLOCK_END
 """
+
+
+@contextmanager
+def unreadable(name, reads_before=0):
+    """Files of this name can't be read, as when another program locks them, after `reads_before` reads."""
+    reads = []
+
+    def locked(read):
+        def wrapper(path, *args, **options):
+            if path.name == name:
+                reads.append(path)
+                if len(reads) > reads_before:
+                    raise PermissionError(f"locked: {name}")
+            return read(path, *args, **options)
+
+        return wrapper
+
+    # Bytes stand for text: read_text may call either.
+    text = lambda path, encoding=None, errors="strict", newline=None: path.read_bytes().decode(encoding, errors)  # noqa: E731
+    with mock.patch.object(Path, "read_bytes", locked(Path.read_bytes)), mock.patch.object(Path, "read_text", text):
+        yield

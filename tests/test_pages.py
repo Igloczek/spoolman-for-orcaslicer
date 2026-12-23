@@ -21,6 +21,12 @@ class SpoolmanTab(unittest.TestCase):
         self.assertIn('src="https://spoolman.test:7912/base"', html)
         self.assertIn("user name and password", html)
 
+    def test_address_that_cannot_be_read_says_so(self):
+        html = spoolman_tab_html("http://me:s3cret#x@spoolman.test")
+        self.assertNotIn("<iframe", html)
+        self.assertNotIn("s3cret", html)
+        self.assertIn("# as %23", html)
+
     def test_hint_without_an_address(self):
         self.assertNotIn("<iframe", spoolman_tab_html(""))
 

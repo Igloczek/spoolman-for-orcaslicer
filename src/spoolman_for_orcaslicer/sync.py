@@ -8,7 +8,8 @@ from pathlib import Path
 
 from .catalog import Catalog
 from .config import EXTRA_PREFIX, SYNCED
-from .files import read_json, write_json
+from .files import read_json, read_own_json, write_json
+from .log import log
 from .naming import Target, targets_for
 from .presets import (
     adopt_stray_presets,
@@ -17,6 +18,7 @@ from .presets import (
     is_ours,
     merge,
     preset_path,
+    read_preset,
     remove_preset,
     save_preset,
 )
@@ -90,7 +92,7 @@ class Syncer:
         self.delete_live, self.rename_live = delete_live, rename_live
 
     def state(self) -> dict:
-        return read_json(self.state_path) or {}
+        return read_own_json(self.state_path) or {}
 
     def save_state(self, state: dict) -> None:
         self.state_path.parent.mkdir(parents=True, exist_ok=True)
@@ -149,7 +151,7 @@ class Syncer:
                 continue
             if not is_ours(path):
                 continue
-            saved = read_json(path)
+            saved = read_preset(path)
             edits = edits_in(saved, known.get("built"))
             found[target.key] = (saved, edits)
             if edits:
@@ -184,7 +186,7 @@ class Syncer:
                             f"{checked.name} is a preset of yours, not a Spoolman one; "
                             "rename it to let the plugin manage this spool"
                         )
-                saved, edits = found.get(target.key) or (read_json(old_path), [])
+                saved, edits = found.get(target.key) or (read_preset(old_path), [])
                 built, parent, preset = build(name, saved, edits)
             except SpoolmanError as exc:
                 report.errors.append(str(exc))
@@ -211,7 +213,8 @@ class Syncer:
                 built, parent, preset = build(name, saved, edits)
 
             new_state[target.key] = {"name": name, "parent": parent, "built": built, "shares_with": target.shares_with}
-            if saved == preset and old_path == path:
+            # A preset an earlier version wrote in the system's encoding is one OrcaSlicer can't read.
+            if saved == preset and old_path == path and read_json(path) == saved:
                 continue
             if old_path != path:
                 old_path.unlink(missing_ok=True)
@@ -239,7 +242,10 @@ class Syncer:
                 # Keep watching it: OrcaSlicer may write it back once from memory before restarting.
                 new_state[key] = {"name": known["name"], "removed": True}
 
-        self.save_state(new_state)
+        try:
+            self.save_state(new_state)
+        except OSError as exc:  # the presets are written: OrcaSlicer still has to load them
+            report.errors.append(f"Couldn't save the sync state: {exc}")
         return report
 
     @staticmethod
@@ -253,7 +259,7 @@ class Syncer:
         for key, entry in state.items():
             if entry.get("name") != name or entry.get("removed"):
                 continue
-            saved = read_json(preset_path(self.folder, name))
+            saved = read_preset(preset_path(self.folder, name))
             edits = edits_in(saved, entry.get("built"))
             if not edits:
                 return report
@@ -262,6 +268,21 @@ class Syncer:
             entry["built"] = {**entry["built"], **{k: saved[k] for k in edits if EXTRA_PREFIX + k in pushed}}
             self.save_state(state)
         return report
+
+
+def take_over_storage(old: Path, new: Path) -> None:
+    """Copy settings and sync state from the folder of the plugin's earlier name. The settings come last:
+    once they exist the takeover counts as done, and without the state a sync can't tell edits."""
+    try:
+        settings, state = read_own_json(old / "settings.json"), read_own_json(old / "state.json")
+        new.mkdir(parents=True, exist_ok=True)
+        if state is not None:
+            write_json(new / "state.json", upgrade_state(state))
+        write_json(new / "settings.json", settings or {})
+    except OSError as exc:
+        log(f"couldn't take over the settings from {old.name}, the next start tries again: {exc}")
+    else:
+        log(f"took over settings from {old.name}")
 
 
 def upgrade_state(state: dict) -> dict:

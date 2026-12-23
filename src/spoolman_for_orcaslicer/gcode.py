@@ -10,9 +10,11 @@ from pathlib import Path
 from typing import Any
 
 from .config import BOOKED_DAYS, DEFAULT_MACRO, ID_PREFIX
-from .files import read_json, write_json
+from .files import read_own_json, write_json
+from .log import log
 from .naming import share_key
-from .spoolman import Spoolman
+from .spoolman import Spoolman, SpoolmanError
+from .values import is_finite
 
 BLOCK_BEGIN = "; >>> spoolman active spool"
 BLOCK_END = "; <<< spoolman active spool"
@@ -198,6 +200,8 @@ def grams_by_tool(lines: list[str], tools: int) -> dict[int, float]:
                 grams = [float(v) for v in match.group(1).split(",") if v.strip()]
             except ValueError:
                 grams = []
+            if not all(is_finite(g) for g in grams):  # booking only the others would pass for the whole print
+                grams = []
         match = USED_FILAMENTS.match(text)
         if match and not used:
             used = [int(v) - 1 for v in match.group(1).split(",") if v.strip().isdigit()]
@@ -218,6 +222,10 @@ def gcode_fingerprint(lines: list[str]) -> str:
     return digest.hexdigest()
 
 
+class BookedInPartError(SpoolmanError):
+    """Booking stopped after a spool was booked, or may have been."""
+
+
 def book_estimate(
     lines: list[str],
     spoolman: Spoolman,
@@ -227,13 +235,18 @@ def book_estimate(
     now: float | None = None,
 ) -> list[tuple[int, int, float]]:
     """Book the slicer's estimate of each Spoolman spool's use to it, once per G-code.
-    Returns (tool, spool, grams) booked."""
-    if not any(spool_of_preset(i) is not None or filament_of_preset(i) is not None for i in filament_ids):
+    Returns (tool, spool, grams) booked.
+
+    The ledger has each tool before its request goes out, as <fingerprint>:<tool>?<spool>, and without
+    the ?<spool> once it is booked. When booking stops halfway, or an answer gets lost, the next export of
+    the same G-code books only the tools that certainly aren't booked and names those that may be."""
+    tools = [t for t, i in enumerate(filament_ids) if (spool_of_preset(i), filament_of_preset(i)) != (None, None)]
+    if not tools:
         return []
     now = time.time() if now is None else now
     ledger = {
         k: v
-        for k, v in (read_json(ledger_path) or {}).items()
+        for k, v in (read_own_json(ledger_path) or {}).items()
         if isinstance(v, (int, float)) and now - v < BOOKED_DAYS * 86400
     }
     fingerprint = gcode_fingerprint(lines)
@@ -241,16 +254,77 @@ def book_estimate(
         return []
     grams = grams_by_tool(lines, len(filament_ids))
     spools = spools_by_tool(filament_ids, spoolman.spools(), colours)
+    parts = {tool: f"{fingerprint}:{tool}" for tool in sorted(spools) if grams.get(tool)}
+    # Spools an earlier export started to book, by tool; those of this print may be others by now.
+    keys = [key.removeprefix(f"{fingerprint}:") for key in ledger if key.startswith(f"{fingerprint}:") and "?" in key]
+    unconfirmed = {int(tool): spool for tool, _, spool in (key.partition("?") for key in keys)}
+    if not parts and not unconfirmed:
+        return []
+    checks = [check_spool(spool, grams.get(tool, 0)) for tool, spool in unconfirmed.items()]
+    earlier = ". ".join(["an earlier booking of this print wasn't confirmed", *checks]) if checks else ""
+    ledger_path.parent.mkdir(parents=True, exist_ok=True)
     booked = []
-    for tool, spool in sorted(spools.items()):
-        if grams.get(tool):
-            spoolman.use(spool, grams[tool])
-            booked.append((tool, spool, grams[tool]))
-    if booked:
-        ledger[fingerprint] = now
-        ledger_path.parent.mkdir(parents=True, exist_ok=True)
-        write_json(ledger_path, ledger)
+    for tool, part in parts.items():
+        if part in ledger or tool in unconfirmed:
+            continue
+        pending = f"{part}?{spools[tool]}"
+        ledger[pending] = now
+        use = f"{grams[tool]:.1f} g to spool {spools[tool]}"
+        todo = ""
+        try:
+            write_json(ledger_path, ledger)
+            spoolman.use(spools[tool], grams[tool])
+        except OSError as exc:  # the save failed, nothing was sent
+            error = exc
+        except SpoolmanError as exc:
+            error = exc
+            if exc.refused:
+                del ledger[pending]
+                failed = save_error(ledger_path, ledger)
+                if failed:
+                    todo = f". Book {use} in Spoolman yourself: the next export will skip it ({failed})"
+            else:
+                todo = f". {check_spool(spools[tool], grams[tool])}"
+        else:
+            del ledger[pending]
+            ledger[part] = now
+            save_error(ledger_path, ledger)  # when it fails, the next export asks to check the spool
+            booked.append((tool, spools[tool], grams[tool]))
+            continue
+        if earlier:
+            todo += f". Also, {earlier}"
+        if not booked and not todo:
+            raise error
+        raise BookedInPartError(f"{error}{todo}{booked_list('Booked before that', booked)}") from error
+    ours = {key: at for key, at in ledger.items() if key.startswith(f"{fingerprint}:")}
+    done = {key: at for key, at in ledger.items() if key not in ours}
+    tried = {key.partition("?")[0]: at for key, at in ours.items()}  # an unconfirmed one is reported once
+    if all(f"{fingerprint}:{tool}" in tried for tool in tools if grams.get(tool)):
+        done[fingerprint] = now
+    else:  # a filament without a spool now may have one at the next export
+        done.update(tried)
+    failed = save_error(ledger_path, done)
+    if failed:
+        log(f"couldn't tidy up the list of booked prints: {failed}")
+    if earlier:
+        raise BookedInPartError(earlier + booked_list("Booked now", booked))
     return booked
+
+
+def check_spool(spool: int | str, grams: float) -> str:
+    return f"Check spool {spool} in Spoolman: its {grams:.1f} g may be booked or not"
+
+
+def booked_list(label: str, booked: list[tuple[int, int, float]]) -> str:
+    return f". {label}: " + ", ".join(f"{g:.1f} g to spool {s}" for _, s, g in booked) if booked else ""
+
+
+def save_error(path: Path, data: dict) -> OSError | None:
+    try:
+        write_json(path, data)
+    except OSError as exc:
+        return exc
+    return None
 
 
 def read_gcode(path: Path) -> list[str]:

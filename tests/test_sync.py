@@ -1,21 +1,35 @@
 """Syncing spools and filaments with presets."""
 
+import contextlib
 import copy
 import json
 import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
+import spoolman_for_orcaslicer.presets as presets_module
+import spoolman_for_orcaslicer.sync as sync_module
 from spoolman_for_orcaslicer.config import DEFAULT_MACRO, OURS, SHARE_FIELD
+from spoolman_for_orcaslicer.files import legacy_encoding, read_json, read_own_json, readable_json, write_json
 from spoolman_for_orcaslicer.gcode import add_active_spool_to_file, split_list, spools_by_tool
 from spoolman_for_orcaslicer.naming import Target, filament_preset_name, spool_preset_name, targets_for, unique_names
-from spoolman_for_orcaslicer.presets import filament_folder, preset_path, read_info
+from spoolman_for_orcaslicer.presets import (
+    adopt_stray_presets,
+    filament_folder,
+    preset_path,
+    read_info,
+    read_preset,
+    write_info,
+)
 from spoolman_for_orcaslicer.spoolman import Spoolman, SpoolmanError
-from spoolman_for_orcaslicer.sync import Report, Syncer, upgrade_state
+from spoolman_for_orcaslicer.sync import Report, Syncer, take_over_storage, upgrade_state
 from spoolman_for_orcaslicer.values import canonical
 
-from .helpers import GCODE, Base, FakeSpoolman, catalog, filament
+from .helpers import GCODE, Base, FakeSpoolman, catalog, filament, unreadable
 
 
 class Generate(Base):
@@ -95,13 +109,13 @@ class OrcaEdits(Base):
     def orca_saves(self, name, **changes):
         """What OrcaSlicer does on save: every value as a list, plus defaults it adds."""
         path = self.files / f"{name}.json"
-        p = json.loads(path.read_text())
+        p = json.loads(path.read_text(encoding="utf-8"))
         for key, value in list(p.items()):
             if isinstance(value, str) and key not in OURS:
                 p[key] = [canonical(value) if not isinstance(canonical(value), (int, float)) else value]
         p.update({k: [v] for k, v in changes.items()})
         p["slow_down_min_speed"] = ["10"]
-        path.write_text(json.dumps(p))
+        path.write_text(json.dumps(p), encoding="utf-8")
 
     def test_resave_without_edits_is_not_an_edit(self):
         self.syncer().sync()
@@ -236,7 +250,7 @@ class OrcaCloud(Base):
 
     def uploaded(self):
         (self.files / f"{self.NAME}.info").write_text(
-            "sync_info = \nuser_id = u1\nsetting_id = PCLOUD\nbase_id = \nupdated_time = 100\n"
+            "sync_info = \nuser_id = u1\nsetting_id = PCLOUD\nbase_id = \nupdated_time = 100\n", encoding="utf-8"
         )
 
     def test_update_of_uploaded_profile_is_marked_for_upload(self):
@@ -248,6 +262,123 @@ class OrcaCloud(Base):
         self.assertEqual(info["sync_info"], "update")
         self.assertEqual(info["setting_id"], "PCLOUD")
         self.assertGreater(int(info["updated_time"]), 100)
+
+    def test_an_interrupted_save_is_marked_for_upload_by_the_next_sync(self):
+        self.syncer().sync()
+        self.uploaded()
+        self.spoolman.data[1]["filament"]["density"] = 1.3
+        for broken in ("write_info", "write_json"):
+            with (
+                self.subTest(broken=broken),
+                mock.patch.object(presets_module, broken, side_effect=KeyboardInterrupt),
+                self.assertRaises(KeyboardInterrupt),
+            ):
+                self.syncer().sync()
+        self.assertIn(self.NAME, self.syncer().sync().updated)
+        self.assertEqual(read_info(self.files / f"{self.NAME}.info")["sync_info"], "update")
+
+    def test_a_half_written_info_file_does_not_lose_the_cloud_copy(self):
+        self.syncer().sync()
+        self.uploaded()
+        write_text = Path.write_text
+
+        def stops_halfway(path, text, **options):
+            if ".info" in path.name:
+                write_text(path, text[:5], **options)
+                raise KeyboardInterrupt
+            return write_text(path, text, **options)
+
+        self.spoolman.data[1]["filament"]["density"] = 1.3
+        with mock.patch.object(Path, "write_text", stops_halfway), self.assertRaises(KeyboardInterrupt):
+            self.syncer().sync()
+        self.syncer().sync()
+        info = read_info(self.files / f"{self.NAME}.info")
+        self.assertEqual((info["sync_info"], info["setting_id"]), ("update", "PCLOUD"))
+
+    def test_a_locked_info_file_is_not_deleted(self):
+        self.syncer().sync()
+        self.uploaded()
+        info = self.files / f"{self.NAME}.info"
+        self.spoolman.data[1]["filament"]["density"] = 1.3
+        with unreadable(info.name), self.assertRaises(PermissionError):
+            self.syncer().sync()
+        self.syncer().sync()
+        self.assertEqual((read_info(info)["sync_info"], read_info(info)["setting_id"]), ("update", "PCLOUD"))
+
+    def test_presets_are_loaded_even_when_the_state_cannot_be_saved(self):
+        with mock.patch.object(Syncer, "save_state", side_effect=OSError("disk full")):
+            report = self.syncer().sync()
+        self.assertEqual(report.errors, ["Couldn't save the sync state: disk full"])
+        self.assertIn(self.NAME, report.created)
+
+    def adopt(self, root_info, base_info, base_preset):
+        """The .info a preset has in base/ after its copy in the folder root was adopted."""
+        self.syncer().sync()
+        base = self.files / f"{self.NAME}.json"
+        stray = self.files.parent / base.name
+        stray.write_bytes(base.read_bytes())
+        os.utime(stray, (base.stat().st_mtime - 60,) * 2)
+        if base_preset:
+            write_json(base, {**read_json(base), "filament_flow_ratio": ["0.91"]})
+        else:
+            base.unlink()
+        write_info(stray.with_suffix(".info"), root_info)
+        if base_info:
+            write_info(base.with_suffix(".info"), base_info)
+        adopt_stray_presets(self.files.parent)
+        self.assertFalse(stray.exists())
+        self.left = read_info(stray.with_suffix(".info"))
+        return read_info(base.with_suffix(".info"))
+
+    def test_a_moved_preset_keeps_its_own_cloud_copy(self):
+        info = self.adopt({"setting_id": "PROOT"}, {"setting_id": "PGONE", "sync_info": "delete"}, base_preset=False)
+        self.assertEqual((info["setting_id"], info["sync_info"]), ("PROOT", ""))
+        self.assertEqual(self.left, {})
+
+    def test_a_second_cloud_copy_is_deleted(self):
+        info = self.adopt({"setting_id": "PROOT"}, {"setting_id": "PBASE"}, base_preset=True)
+        self.assertEqual(info["setting_id"], "PBASE")
+        self.assertEqual((self.left["setting_id"], self.left["sync_info"]), ("PROOT", "delete"))
+        self.adopt({"setting_id": "PBASE"}, {"setting_id": "PBASE"}, base_preset=True)
+        self.assertEqual(self.left, {})  # the same copy: it stays
+
+    def test_a_newer_preset_that_gets_the_cloud_copy_is_uploaded(self):
+        info = self.adopt({"setting_id": "PROOT"}, None, base_preset=True)
+        self.assertEqual((info["setting_id"], info["sync_info"]), ("PROOT", "update"))
+
+    def test_a_move_to_base_interrupted_anywhere_keeps_the_cloud_copy(self):
+        self.syncer().sync()
+        self.uploaded()
+        root = self.files.parent
+        base_pair = [self.files / f"{self.NAME}.{kind}" for kind in ("json", "info")]
+        root_pair = [root / path.name for path in base_pair]
+        pair = [path.read_bytes() for path in base_pair]
+        steps = {name: getattr(Path, name) for name in ("replace", "unlink")}
+        for allowed in range(8):
+            with self.subTest(allowed=allowed):
+                for path in (*base_pair, *root_pair):
+                    path.unlink(missing_ok=True)
+                for path, data in zip(root_pair, pair, strict=True):
+                    path.write_bytes(data)
+                done = []
+
+                def step(name, done=done, allowed=allowed):
+                    def run(file, *args, **options):
+                        if len(done) == allowed:
+                            raise KeyboardInterrupt
+                        done.append(name)
+                        return steps[name](file, *args, **options)
+
+                    return run
+
+                stops = mock.patch.multiple(Path, replace=step("replace"), unlink=step("unlink"))
+                with stops, contextlib.suppress(KeyboardInterrupt):
+                    adopt_stray_presets(root)
+                for preset, info in (base_pair, root_pair):  # an .info alone asks to delete the cloud copy
+                    self.assertTrue(preset.exists() or not info.exists())
+                adopt_stray_presets(root)
+                self.assertEqual([path.read_bytes() for path in base_pair], pair)
+                self.assertEqual([path.exists() for path in root_pair], [False, False])
 
     def test_removed_uploaded_profile_is_deleted_from_cloud(self):
         self.syncer().sync()
@@ -273,7 +404,7 @@ class OrcaCloud(Base):
         self.syncer().sync()
         self.spoolman.data[1]["archived"] = True
         self.syncer().sync()
-        (self.files / f"{self.NAME}.json").write_text('{"filament_id": "SPOOLMAN_2"}')
+        (self.files / f"{self.NAME}.json").write_text('{"filament_id": "SPOOLMAN_2"}', encoding="utf-8")
         self.assertEqual(self.syncer().sync().removed, [self.NAME])
         self.assertEqual(self.syncer().sync().removed, [])
 
@@ -317,19 +448,19 @@ class Security(Base):
     def test_users_own_profile_with_the_same_name_is_left_alone(self):
         self.profiles.mkdir(parents=True)
         mine = self.profiles / "Geeetech PLA Marble.json"  # a user preset with a parent: folder root
-        mine.write_text('{"name": "mine", "inherits": "Generic PLA @System"}')
+        mine.write_text('{"name": "mine", "inherits": "Generic PLA @System"}', encoding="utf-8")
         report = self.syncer().sync()
-        self.assertEqual(json.loads(mine.read_text())["name"], "mine")
+        self.assertEqual(json.loads(mine.read_text(encoding="utf-8"))["name"], "mine")
         self.assertTrue(any("not a Spoolman one" in e for e in report.errors))
 
     def known(self):
-        return json.loads(self.state.read_text())
+        return json.loads(self.state.read_text(encoding="utf-8"))
 
     def test_unsafe_name_in_the_state_is_refused_and_kept(self):
         self.syncer().sync()
         state = self.known()
         state["2"]["name"] = "../../escape"
-        self.state.write_text(json.dumps(state))
+        self.state.write_text(json.dumps(state), encoding="utf-8")
         report = self.syncer().sync()
         self.assertEqual(report.errors, ["Refusing unsafe preset name '../../escape'"])
         self.assertEqual(self.known()["2"], state["2"])
@@ -340,10 +471,12 @@ class Security(Base):
         self.syncer().sync()
         before = self.known()["2"]
         mine = self.files / "Geeetech PLA Marble.json"
-        mine.write_text('{"name": "mine", "inherits": ""}')  # the user replaced the file with their own
+        mine.write_text(
+            '{"name": "mine", "inherits": ""}', encoding="utf-8"
+        )  # the user replaced the file with their own
         self.spoolman.data[1]["filament"]["extra"]["orca_filament_flow_ratio"] = '"0.9"'
         report = self.syncer().sync()
-        self.assertEqual(json.loads(mine.read_text()), {"name": "mine", "inherits": ""})
+        self.assertEqual(json.loads(mine.read_text(encoding="utf-8")), {"name": "mine", "inherits": ""})
         self.assertTrue(any("not a Spoolman one" in e for e in report.errors))
         self.assertEqual((report.pushed, self.spoolman.patches), ([], []))
         self.assertEqual(self.known()["2"], before)
@@ -352,7 +485,7 @@ class Security(Base):
         self.syncer().sync()
         state = self.known()
         state.update({"77": {"removed": True}, "78": {"name": "../../escape"}, "79": {"note": "no name"}})
-        self.state.write_text(json.dumps(state))
+        self.state.write_text(json.dumps(state), encoding="utf-8")
         report = self.syncer().sync()
         self.assertEqual((report.errors, report.removed, report.changed), ([], [], False))
 
@@ -386,9 +519,9 @@ class SharedProfiles(Base):
     def test_saved_edit_goes_to_every_member(self):
         self.syncer().sync()
         path = self.files / "JAYO PLA+.json"
-        p = json.loads(path.read_text())
+        p = json.loads(path.read_text(encoding="utf-8"))
         p["nozzle_temperature"] = ["205"]
-        path.write_text(json.dumps(p))
+        path.write_text(json.dumps(p), encoding="utf-8")
         self.syncer().push_saved("JAYO PLA+")
         self.assertEqual(sorted(fid for fid, _ in self.spoolman.patches), [4, 7])
 
@@ -520,9 +653,9 @@ class SpoolProfiles(Base):
     def test_edit_of_one_spool_reaches_its_siblings(self):
         self.syncer().sync()
         path = self.files / "JAYO PLA+ Red · 400 g.json"
-        p = json.loads(path.read_text())
+        p = json.loads(path.read_text(encoding="utf-8"))
         p["nozzle_temperature"] = ["205"]
-        path.write_text(json.dumps(p))
+        path.write_text(json.dumps(p), encoding="utf-8")
         report = self.syncer().sync()
         self.assertEqual(sorted(fid for fid, _ in self.spoolman.patches), [4, 7])  # the whole shared profile
         self.assertEqual(self.profile("JAYO PLA+ Black · 550 g")["nozzle_temperature"], ["205"])
@@ -543,10 +676,10 @@ class SpoolProfiles(Base):
         self.assertEqual(spools_by_tool(["SPOOLMAN_S18", "GFL99", "SPOOLMAN_7"], spools), {0: 18, 2: 7})
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "print.gcode"
-            path.write_text(GCODE.replace("SPOOLMAN_3;GFL99", "SPOOLMAN_S18"))
+            path.write_text(GCODE.replace("SPOOLMAN_3;GFL99", "SPOOLMAN_S18"), encoding="utf-8")
             fake = type("S", (), {"spools": lambda _self: spools})()
             self.assertEqual(set(add_active_spool_to_file(path, fake, DEFAULT_MACRO)), {(0, 18)})
-            self.assertIn("SET_ACTIVE_SPOOL ID=18\n", path.read_text())
+            self.assertIn("SET_ACTIVE_SPOOL ID=18\n", path.read_text(encoding="utf-8"))
 
 
 class OrcaFolders(Base):
@@ -559,7 +692,7 @@ class OrcaFolders(Base):
     def stray(self, preset, age):
         """A copy of a preset in the folder root, as earlier versions wrote it, `age` seconds old."""
         path = self.profiles / f"{self.NAME}.json"
-        path.write_text(json.dumps(preset))
+        path.write_text(json.dumps(preset), encoding="utf-8")
         os.utime(path, (path.stat().st_mtime - age,) * 2)
         return path
 
@@ -571,9 +704,9 @@ class OrcaFolders(Base):
     def test_edit_saved_in_orca_reaches_spoolman(self):
         self.syncer().sync()
         path = self.files / f"{self.NAME}.json"
-        p = json.loads(path.read_text())
+        p = json.loads(path.read_text(encoding="utf-8"))
         p["filament_z_hop"] = ["0.4"]
-        path.write_text(json.dumps(p))
+        path.write_text(json.dumps(p), encoding="utf-8")
         report = self.syncer().push_saved(self.NAME)
         self.assertEqual(report.pushed, [f"{self.NAME}: filament_z_hop"])
 
@@ -584,16 +717,16 @@ class OrcaFolders(Base):
         stray = self.stray({**built, "nozzle_temperature": ["999"]}, age=60)
         report = self.syncer().sync()
         self.assertFalse(stray.exists())
-        self.assertEqual(json.loads(base.read_text()), built)
+        self.assertEqual(json.loads(base.read_text(encoding="utf-8")), built)
         self.assertEqual(report.pushed, [])
 
     def test_newer_stray_copy_replaces_a_stale_base_copy(self):
         self.syncer().sync()
         base = self.files / f"{self.NAME}.json"
         built = self.profile(self.NAME)
-        base.write_text(json.dumps({**built, "nozzle_temperature": ["180"]}))  # an older sync's value
+        base.write_text(json.dumps({**built, "nozzle_temperature": ["180"]}), encoding="utf-8")  # an older sync's value
         base.with_suffix(".info").write_text(
-            "sync_info = \nuser_id = u1\nsetting_id = abc\nbase_id = \nupdated_time = 1\n"
+            "sync_info = \nuser_id = u1\nsetting_id = abc\nbase_id = \nupdated_time = 1\n", encoding="utf-8"
         )
         os.utime(base, (base.stat().st_mtime - 120,) * 2)
         stray = self.stray(built, age=0)
@@ -609,7 +742,7 @@ class OrcaFolders(Base):
         built = self.profile(self.NAME)
         (self.files / f"{self.NAME}.json").unlink()
         stray = self.stray(built, age=0)
-        stray.with_suffix(".info").write_text("setting_id = abc\n")
+        stray.with_suffix(".info").write_text("setting_id = abc\n", encoding="utf-8")
         self.syncer().sync()
         self.assertFalse(stray.exists())
         self.assertFalse(stray.with_suffix(".info").exists())
@@ -618,7 +751,7 @@ class OrcaFolders(Base):
     def test_users_preset_in_the_root_is_never_moved(self):
         self.profiles.mkdir(parents=True)
         mine = self.profiles / "Mine.json"
-        mine.write_text('{"name": "Mine", "inherits": "Generic PLA @System"}')
+        mine.write_text('{"name": "Mine", "inherits": "Generic PLA @System"}', encoding="utf-8")
         self.syncer().sync()
         self.assertTrue(mine.exists())
         self.assertFalse((self.files / "Mine.json").exists())
@@ -626,19 +759,21 @@ class OrcaFolders(Base):
     def test_users_base_preset_with_the_same_name_is_left_alone(self):
         self.files.mkdir(parents=True)
         mine = self.files / f"{self.NAME}.json"
-        mine.write_text('{"name": "mine", "inherits": ""}')
+        mine.write_text('{"name": "mine", "inherits": ""}', encoding="utf-8")
         report = self.syncer().sync()
-        self.assertEqual(json.loads(mine.read_text())["name"], "mine")
+        self.assertEqual(json.loads(mine.read_text(encoding="utf-8"))["name"], "mine")
         self.assertTrue(any("not a Spoolman one" in e for e in report.errors))
 
     def test_users_base_preset_is_kept_over_a_stray_copy_of_ours(self):
         self.files.mkdir(parents=True)
         mine = self.files / f"{self.NAME}.json"
-        mine.write_text('{"name": "mine", "inherits": ""}')
+        mine.write_text('{"name": "mine", "inherits": ""}', encoding="utf-8")
         stray = self.stray({"name": self.NAME, "filament_id": "SPOOLMAN_2"}, age=0)
         report = self.syncer().sync()
-        self.assertEqual(json.loads(mine.read_text()), {"name": "mine", "inherits": ""})
-        self.assertEqual(json.loads(stray.read_text()), {"name": self.NAME, "filament_id": "SPOOLMAN_2"})
+        self.assertEqual(json.loads(mine.read_text(encoding="utf-8")), {"name": "mine", "inherits": ""})
+        self.assertEqual(
+            json.loads(stray.read_text(encoding="utf-8")), {"name": self.NAME, "filament_id": "SPOOLMAN_2"}
+        )
         self.assertTrue(any("not a Spoolman one" in e for e in report.errors))
 
     def test_filament_folder_of_any_user_preset(self):
@@ -689,6 +824,262 @@ class Upgrade(unittest.TestCase):
         self.assertEqual(split_list('"#FF0000";"#00FF00"'), ["#FF0000", "#00FF00"])
         self.assertEqual(split_list(["a", '"b"']), ["a", "b"])
         self.assertEqual(split_list(None), [])
+
+
+class TakeOver(unittest.TestCase):
+    """The settings and state of the plugin's earlier name move to its own folder."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.old, self.new = Path(tmp.name) / "old", Path(tmp.name) / "new"
+        self.old.mkdir()
+        write_json(self.old / "settings.json", {"spoolman_url": "http://spoolman"})
+        write_json(self.old / "state.json", {"4": {"name": "A", "generated": {}, "members": [4]}})
+
+    def test_settings_and_upgraded_state(self):
+        take_over_storage(self.old, self.new)
+        self.assertEqual(read_json(self.new / "settings.json"), {"spoolman_url": "http://spoolman"})
+        self.assertEqual(read_json(self.new / "state.json"), {"4": {"name": "A", "built": {}, "shares_with": [4]}})
+
+    def test_without_state(self):
+        (self.old / "state.json").unlink()
+        take_over_storage(self.old, self.new)
+        self.assertEqual([p.name for p in self.new.iterdir()], ["settings.json"])
+
+    def test_a_file_that_cannot_be_read_now_is_taken_over_later(self):
+        for name in ("settings.json", "state.json"):
+            with self.subTest(name=name), mock.patch.object(sync_module, "log") as log:
+                with unreadable(name):
+                    take_over_storage(self.old, self.new)
+                self.assertFalse((self.new / "settings.json").exists())
+                self.assertIn("next start", log.call_args.args[0])
+        take_over_storage(self.old, self.new)
+        self.assertEqual(read_json(self.new / "settings.json"), {"spoolman_url": "http://spoolman"})
+        self.assertTrue((self.new / "state.json").exists())
+
+    def test_settings_come_last_because_they_end_the_takeover(self):
+        written = []
+
+        def stops(path, data):
+            written.append(path.name)
+            raise KeyboardInterrupt
+
+        with mock.patch.object(sync_module, "write_json", stops), self.assertRaises(KeyboardInterrupt):
+            take_over_storage(self.old, self.new)
+        self.assertEqual(written, ["state.json"])
+        self.assertFalse((self.new / "settings.json").exists())
+
+
+class Encoding(SpoolProfiles):
+    """Files are UTF-8, as OrcaSlicer reads them. Up to 0.2.1 the plugin wrote them in the system's
+    encoding: cp1252 on most Windows computers."""
+
+    NAME = "JAYO PLA+ Black · 550 g"
+
+    def as_written_by_0_2_1(self, encoding="cp1252"):
+        for path in (self.state, *self.files.iterdir()):
+            data = json.loads(path.read_text(encoding="utf-8"))
+            path.write_bytes(json.dumps(data, indent=4, ensure_ascii=False).encode(encoding))
+
+    def on_windows(self):
+        return mock.patch("locale.getencoding", return_value="cp1252", create=True)
+
+    def test_files_are_utf8_whatever_the_system_encoding(self):
+        # The defaults OrcaSlicer's Python has: the locale's encoding, UTF-8 mode off.
+        script = (
+            "import sys, tests\nfrom pathlib import Path\n"
+            "from spoolman_for_orcaslicer.files import read_json, write_json\n"
+            "from spoolman_for_orcaslicer.log import log\n"
+            "from spoolman_for_orcaslicer.presets import read_info, write_info\n"
+            "root = Path(sys.argv[1])\nwrite_json(root / 'a.json', {'name': 'x \\xb7 \\u0142'})\n"
+            "assert read_json(root / 'a.json') == {'name': 'x \\xb7 \\u0142'}\n"
+            "write_info(root / 'a.info', {'user_id': '\\u0142'})\n"
+            "assert read_info(root / 'a.info')['user_id'] == '\\u0142'\n"
+            "log('a \\u2192 b')\n"
+        )
+        env = {**os.environ, "LC_ALL": "C", "PYTHONCOERCECLOCALE": "0", "PYTHONUTF8": "0", "PYTHONIOENCODING": "cp1252"}
+        root = Path(self.tmp.name)
+        done = subprocess.run(
+            [sys.executable, "-c", script, str(root)],
+            cwd=Path(__file__).resolve().parents[1],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual((done.returncode, done.stderr), (0, ""))
+        self.assertEqual(json.loads((root / "a.json").read_bytes().decode("utf-8")), {"name": "x · ł"})
+        self.assertIn("user_id = ł", (root / "a.info").read_bytes().decode("utf-8"))
+        self.assertIn(r"a \u2192 b", done.stdout)
+
+    def test_the_system_encoding_is_not_used_for_the_files_written_now(self):
+        # Looking up a codec can import a module, and OrcaSlicer then asks the user for a permission.
+        self.syncer().sync()
+        with mock.patch("locale.getencoding", side_effect=AssertionError, create=True):
+            self.assertFalse(self.syncer().sync().changed)
+
+    def test_0_2_1_can_read_the_files_too(self):
+        self.syncer().sync()
+        for path in (self.state, *self.files.iterdir()):
+            self.assertEqual(
+                json.loads(path.read_text(encoding="cp1252")), json.loads(path.read_text(encoding="utf-8"))
+            )
+
+    def test_files_of_0_2_1_are_still_ours_and_become_utf8(self):
+        self.syncer().sync()
+        state = json.loads(self.state.read_text(encoding="utf-8"))
+        self.as_written_by_0_2_1()
+        with self.on_windows():
+            report = self.syncer().sync()
+            self.assertEqual((report.errors, report.created, report.removed), ([], [], []))
+            self.assertIn(self.NAME, report.updated)  # OrcaSlicer couldn't read the old file: load it
+            self.assertFalse(self.syncer().sync().changed)
+        self.assertEqual(json.loads(self.state.read_bytes().decode("utf-8")), state)
+        for path in self.files.iterdir():
+            self.assertEqual(json.loads(path.read_bytes().decode("utf-8"))["name"], path.stem)
+        self.assertEqual(self.spoolman.patches, [])  # reading an old file is not an edit
+
+    def test_edit_in_a_file_of_0_2_1_goes_to_spoolman(self):
+        self.syncer().sync()
+        path = self.files / f"{self.NAME}.json"
+        preset = json.loads(path.read_text(encoding="utf-8"))
+        preset["filament_flow_ratio"] = ["0.91"]
+        path.write_text(json.dumps(preset, ensure_ascii=False), encoding="utf-8")
+        self.as_written_by_0_2_1()
+        with self.on_windows():
+            self.syncer().sync()
+        self.assertIn((4, {"orca_profile": '"JAYO PLA+"', "orca_filament_flow_ratio": "0.91"}), self.spoolman.patches)
+
+    def test_old_files_that_are_valid_utf8_too_keep_their_name_and_edits(self):
+        # On a Japanese system: the bytes of "ﾂｷ" in cp932 are those of "·" in UTF-8.
+        name = "SUNLU ﾂｷ"
+        self.spoolman.data = [{"id": 1, "archived": False, "filament": filament(1, "SUNLU", "ﾂｷ", "PLA")}]
+        sync = Syncer(self.spoolman, catalog(), self.profiles, self.state, per_spool=False).sync
+        self.assertEqual(sync().created, [name])
+        path = self.files / f"{name}.json"
+        preset = {**json.loads(path.read_text(encoding="utf-8")), "filament_flow_ratio": ["0.91"]}
+        path.write_text(json.dumps(preset), encoding="utf-8")
+        self.as_written_by_0_2_1("cp932")
+        with mock.patch("locale.getencoding", return_value="cp932", create=True):
+            report = sync()
+            self.assertEqual((report.errors, report.updated), ([], [name]))
+            self.assertFalse(sync().changed)
+        saved = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual((saved["name"], saved["filament_flow_ratio"]), (name, ["0.91"]))
+        self.assertEqual(self.spoolman.patches[0][1]["orca_filament_flow_ratio"], "0.91")
+
+    def test_other_text_than_the_name_keeps_its_encoding_too(self):
+        # Both names are plain ASCII; the notes are valid in both encodings.
+        self.files.mkdir(parents=True)
+        path = self.files / "SUNLU Black.json"
+        ours = {"name": "SUNLU Black", "inherits": "", "from": "User", "filament_notes": ["ﾂｷ"]}
+        with mock.patch("locale.getencoding", return_value="cp932", create=True):
+            path.write_bytes(json.dumps(ours, ensure_ascii=False).encode("cp932"))
+            self.assertEqual(read_preset(path), ours)
+            # OrcaSlicer saves UTF-8, with the keys in alphabetical order.
+            saved = {**ours, "filament_notes": ["·"]}
+            path.write_text(json.dumps(saved, ensure_ascii=False, sort_keys=True), encoding="utf-8")
+            self.assertEqual(read_preset(path), saved)
+
+    def test_a_preset_of_the_users_in_the_old_encoding_is_left_alone(self):
+        self.files.mkdir(parents=True)
+        path = self.files / f"{self.NAME}.json"
+        mine = json.dumps({"name": self.NAME, "filament_id": "P123"}, ensure_ascii=False).encode("cp1252")
+        path.write_bytes(mine)
+        with self.on_windows():
+            report = self.syncer().sync()
+        self.assertIn("is a preset of yours", report.errors[0])
+        self.assertEqual(path.read_bytes(), mine)
+
+    def test_a_preset_named_unlike_its_file_reads_as_utf8(self):
+        path = self.files / "Copy of mine.json"
+        path.parent.mkdir(parents=True)
+        mine = {"name": "Mine · 1", "filament_id": "P123"}
+        path.write_text(json.dumps(mine, ensure_ascii=False), encoding="utf-8")
+        with self.on_windows():
+            self.assertEqual(read_preset(path), mine)
+
+    def test_info_bytes_that_are_not_utf8_survive(self):
+        path = Path(self.tmp.name) / "x.info"
+        path.write_bytes(b"sync_info = \nuser_id = \xb7\nsetting_id = A1\n")
+        info = read_info(path)
+        self.assertEqual(info["setting_id"], "A1")
+        write_info(path, info)
+        self.assertIn(b"user_id = \xb7\n", path.read_bytes())
+
+    def test_in_the_c_locale_0_2_1_wrote_utf8(self):
+        # The Linux AppImage sets LC_ALL=C, and Python turns its UTF-8 mode on for that.
+        with mock.patch("locale.getencoding", return_value="ANSI_X3.4-1968", create=True):
+            self.assertEqual(legacy_encoding(), "utf-8")
+        with self.on_windows():
+            self.assertEqual(legacy_encoding(), "cp1252")
+
+    def test_a_file_that_cannot_be_read_does_not_count_as_missing(self):
+        path = Path(self.tmp.name) / "a.json"
+        self.assertIsNone(read_own_json(path))
+        write_json(path, {"a": 1})
+        for read in (read_json, read_own_json, read_preset):
+            with self.subTest(read=read.__name__), unreadable("a.json"), self.assertRaises(PermissionError):
+                read(path)
+        with unreadable("a.json", reads_before=1):
+            self.assertEqual(read_own_json(path), {"a": 1})  # one read decides
+        with unreadable("a.json"):
+            self.assertEqual(readable_json(path), {})  # the settings: the plugin still has to load
+        self.assertEqual(readable_json(path), {"a": 1})
+
+    def test_locked_files_never_cost_edits_or_presets(self):
+        self.syncer().sync()
+        path = self.files / f"{self.NAME}.json"
+        preset = {**json.loads(path.read_text(encoding="utf-8")), "filament_flow_ratio": ["0.91"]}
+        path.write_text(json.dumps(preset), encoding="utf-8")
+        with unreadable(self.state.name), self.assertRaises(PermissionError):
+            self.syncer().sync()
+        with unreadable(path.name):
+            self.assertIn("preset of yours", self.syncer().sync().errors[0])  # left alone, the others go on
+        self.assertEqual(json.loads(path.read_text(encoding="utf-8")), preset)
+        self.assertEqual(self.syncer().sync().pushed, [f"{self.NAME}: filament_flow_ratio"])
+
+    def test_a_stray_copy_that_disappears_does_not_empty_the_preset(self):
+        self.syncer().sync()
+        path = self.files / f"{self.NAME}.json"
+        saved = path.read_bytes()
+        stray = self.files.parent / path.name
+        stray.write_bytes(saved)
+        os.utime(path, (path.stat().st_mtime - 60,) * 2)
+        read, reads = presets_module.read_preset, []
+
+        def gone_after_one_read(p):
+            data = read(p)
+            if p == stray:
+                reads.append(p)
+                stray.unlink(missing_ok=True)
+                os.utime(path, (path.stat().st_mtime - 60,) * 2)
+            return data
+
+        stat = Path.stat
+        newer = os.stat(stray)
+        still_there = mock.patch.object(Path, "stat", lambda p, **k: newer if p == stray else stat(p, **k))
+        gone = mock.patch.object(presets_module, "read_preset", gone_after_one_read)
+        with gone, still_there, contextlib.suppress(FileNotFoundError):
+            adopt_stray_presets(self.files.parent)
+        self.assertEqual(json.loads(path.read_bytes()), json.loads(saved))
+
+    def test_a_locked_file_in_the_folder_root_is_left_alone(self):
+        self.syncer().sync()
+        stray = self.files.parent / "Mine.json"
+        write_json(stray, {"name": "Mine", "filament_id": "SPOOLMAN_S4"})
+        with unreadable("Mine.json"):
+            self.assertEqual(adopt_stray_presets(self.files.parent), [])
+        self.assertTrue(stray.exists())
+
+    def test_files_that_hold_no_object_read_as_none(self):
+        path = Path(self.tmp.name) / "x.json"
+        for content in ("[1]", "7", "[" * 200_000, "{", "\udcff"):
+            with self.subTest(content=content[:5]):
+                path.write_bytes(content.encode("utf-8", "surrogateescape"))
+                self.assertIsNone(read_json(path))
+        self.assertIsNone(read_json(path.with_name("missing.json")))
 
 
 if __name__ == "__main__":

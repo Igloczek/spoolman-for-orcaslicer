@@ -14,3 +14,22 @@ Read in OrcaSlicer's source at v2.5.4 on 2026-12-23 (not run on Windows).
   `SpoolmanError`.
 - **The same capability also runs during slicing** (`PluginHooks.cpp`), where an exception becomes a
   `SlicingError`.
+- **`print` can raise on Windows too**: stdout keeps the system's encoding, which has no `→` in cp1252,
+  so `log()` escapes what the stream can't hold and never raises.
+
+Up to 0.2.1 the plugin wrote its presets, `state.json`, settings and `booked.json` in the system's
+encoding. Valid UTF-8 doesn't prove a file is UTF-8: `ﾂｷ` in cp932 has the bytes of `·`.
+
+- **Files only the plugin writes** (`read_own_json`): `write_json` escapes everything beyond ASCII, so any
+  other character comes from 0.2.1 and the system's encoding goes first. 0.2.1 still reads these files after
+  a downgrade. Never write them with `ensure_ascii=False`.
+- **In the C locale Python turns UTF-8 mode on**, so 0.2.1 wrote UTF-8 under the Linux AppImage although
+  `locale.getencoding()` says ASCII there (`legacy_encoding`).
+- **Look at the bytes before using the system's encoding** (`raw.isascii()`): the Linux AppImage runs with
+  `LC_ALL=C`, where that codec isn't loaded yet; importing it made OrcaSlicer 2.5.4 ask the user for a
+  permission ("Python audit event open") at every start.
+- **Presets** (`read_preset`): OrcaSlicer rewrites them as UTF-8, so the name decides, which is always the
+  file's name, then the order of the keys: OrcaSlicer sorts them, the plugin doesn't. The sync writes a preset that isn't proper UTF-8 again even when nothing changed, because
+  OrcaSlicer can't read it.
+- **Unreadable is not missing** (`read_file`): on Windows another program can lock a file for a moment. Only a
+  missing file reads as None; any other `OSError` stops the sync or booking, so nothing gets replaced.

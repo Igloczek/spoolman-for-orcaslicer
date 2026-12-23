@@ -2,20 +2,19 @@
 
 from __future__ import annotations
 
-import shutil
 import threading
 from html import escape
 from pathlib import Path
 
 from .config import BOOKING, DEFAULT_MACRO, DEFAULTS, LEGACY_KEYS, MODES, RESYNC_SECONDS
-from .files import read_json, write_json
+from .files import readable_json, write_json
 from .gcode import clean_macro
 from .log import log
 from .orca_host import can_drive_orca, message, notify, orca, run_command, system_catalog
 from .pages import ICON_INLINE, LIVE_NOTE, SETTINGS_HTML
 from .presets import filament_folder, preset_path
 from .spoolman import Spoolman, SpoolmanError, normalize_url
-from .sync import Report, Syncer, upgrade_state
+from .sync import Report, Syncer, take_over_storage
 
 
 class Plugin:
@@ -40,19 +39,12 @@ class Plugin:
         for key in LEGACY_KEYS:
             old = cls.storage.parent / key
             if (old / "settings.json").exists():
-                cls.storage.mkdir(parents=True, exist_ok=True)
-                for name in ("settings.json", "state.json"):
-                    if (old / name).exists():
-                        shutil.copyfile(old / name, cls.storage / name)
-                state = read_json(cls.storage / "state.json")
-                if state is not None:
-                    write_json(cls.storage / "state.json", upgrade_state(state))
-                log(f"took over settings from {key}")
+                take_over_storage(old, cls.storage)
                 return
 
     @classmethod
     def settings(cls) -> dict:
-        saved = dict(read_json(cls.storage / "settings.json") or {}) if cls.storage else {}
+        saved = readable_json(cls.storage / "settings.json") if cls.storage else {}
         if "booking" not in saved and "set_active_spool" in saved:  # settings of 0.x / early 1.0
             saved["booking"] = "printer" if saved["set_active_spool"] else "off"
         saved.pop("set_active_spool", None)
