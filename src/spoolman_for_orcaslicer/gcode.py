@@ -254,16 +254,17 @@ def book_estimate(
     grams = grams_by_tool(lines, len(filament_ids))
     spools = spools_by_tool(filament_ids, spoolman.spools(), colours)
     parts = {tool: f"{fingerprint}:{tool}" for tool in sorted(spools) if grams.get(tool)}
-    if not parts:
+    # Spools an earlier export started to book, by tool; those of this print may be others by now.
+    keys = [key.removeprefix(f"{fingerprint}:") for key in ledger if key.startswith(f"{fingerprint}:") and "?" in key]
+    unconfirmed = {int(tool): spool for tool, _, spool in (key.partition("?") for key in keys)}
+    if not parts and not unconfirmed:
         return []
+    checks = [check_spool(spool, grams.get(tool, 0)) for tool, spool in unconfirmed.items()]
+    earlier = ". ".join(["an earlier booking of this print wasn't confirmed", *checks]) if checks else ""
     ledger_path.parent.mkdir(parents=True, exist_ok=True)
-    booked, unconfirmed = [], []
+    booked = []
     for tool, part in parts.items():
-        if part in ledger:
-            continue
-        spool = next((k.rpartition("?")[2] for k in ledger if k.startswith(f"{part}?")), None)
-        if spool is not None:
-            unconfirmed.append(check_spool(spool, grams[tool]))
+        if part in ledger or tool in unconfirmed:
             continue
         pending = f"{part}?{spools[tool]}"
         ledger[pending] = now
@@ -286,19 +287,20 @@ def book_estimate(
         else:
             del ledger[pending]
             ledger[part] = now
+            save_error(ledger_path, ledger)  # when it fails, the next export asks to check the spool
             booked.append((tool, spools[tool], grams[tool]))
             continue
+        if earlier:
+            todo += f". Also, {earlier}"
         if not booked and not todo:
             raise error
         raise BookedInPartError(f"{error}{todo}{booked_list('Booked before that', booked)}") from error
-    # When this fails the entries of the tools stay; the last one asks to check a booked spool.
     done = {**{k: v for k, v in ledger.items() if not k.startswith(f"{fingerprint}:")}, fingerprint: now}
     failed = save_error(ledger_path, done)
     if failed:
         log(f"couldn't tidy up the list of booked prints: {failed}")
-    if unconfirmed:
-        what = ". ".join(["an earlier booking of this print wasn't confirmed", *unconfirmed])
-        raise BookedInPartError(what + booked_list("Booked now", booked))
+    if earlier:
+        raise BookedInPartError(earlier + booked_list("Booked now", booked))
     return booked
 
 

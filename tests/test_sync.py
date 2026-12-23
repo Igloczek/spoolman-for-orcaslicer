@@ -1,5 +1,6 @@
 """Syncing spools and filaments with presets."""
 
+import contextlib
 import copy
 import json
 import os
@@ -310,25 +311,39 @@ class OrcaCloud(Base):
         self.assertEqual(report.errors, ["Couldn't save the sync state: disk full"])
         self.assertIn(self.NAME, report.created)
 
-    def test_an_interrupted_move_to_base_keeps_the_cloud_copy(self):
+    def test_a_move_to_base_interrupted_anywhere_keeps_the_cloud_copy(self):
         self.syncer().sync()
         self.uploaded()
         root = self.files.parent
-        for kind in ("json", "info"):
-            (self.files / f"{self.NAME}.{kind}").replace(root / f"{self.NAME}.{kind}")
-        replace, moves = Path.replace, []
+        base_pair = [self.files / f"{self.NAME}.{kind}" for kind in ("json", "info")]
+        root_pair = [root / path.name for path in base_pair]
+        pair = [path.read_bytes() for path in base_pair]
+        steps = {name: getattr(Path, name) for name in ("replace", "unlink")}
+        for allowed in range(8):
+            with self.subTest(allowed=allowed):
+                for path in (*base_pair, *root_pair):
+                    path.unlink(missing_ok=True)
+                for path, data in zip(root_pair, pair, strict=True):
+                    path.write_bytes(data)
+                done = []
 
-        def stops_after_one(path, target):
-            if moves:
-                raise KeyboardInterrupt
-            moves.append(path)
-            return replace(path, target)
+                def step(name, done=done, allowed=allowed):
+                    def run(file, *args, **options):
+                        if len(done) == allowed:
+                            raise KeyboardInterrupt
+                        done.append(name)
+                        return steps[name](file, *args, **options)
 
-        with mock.patch.object(Path, "replace", stops_after_one), self.assertRaises(KeyboardInterrupt):
-            adopt_stray_presets(root)
-        adopt_stray_presets(root)
-        self.assertTrue((self.files / f"{self.NAME}.json").exists())
-        self.assertEqual(read_info(self.files / f"{self.NAME}.info")["setting_id"], "PCLOUD")
+                    return run
+
+                stops = mock.patch.multiple(Path, replace=step("replace"), unlink=step("unlink"))
+                with stops, contextlib.suppress(KeyboardInterrupt):
+                    adopt_stray_presets(root)
+                for preset, info in (base_pair, root_pair):  # an .info alone asks to delete the cloud copy
+                    self.assertTrue(preset.exists() or not info.exists())
+                adopt_stray_presets(root)
+                self.assertEqual([path.read_bytes() for path in base_pair], pair)
+                self.assertEqual([path.exists() for path in root_pair], [False, False])
 
     def test_removed_uploaded_profile_is_deleted_from_cloud(self):
         self.syncer().sync()
@@ -989,6 +1004,31 @@ class Encoding(SpoolProfiles):
             self.assertIn("preset of yours", self.syncer().sync().errors[0])  # left alone, the others go on
         self.assertEqual(json.loads(path.read_text(encoding="utf-8")), preset)
         self.assertEqual(self.syncer().sync().pushed, [f"{self.NAME}: filament_flow_ratio"])
+
+    def test_a_stray_copy_that_disappears_does_not_empty_the_preset(self):
+        self.syncer().sync()
+        path = self.files / f"{self.NAME}.json"
+        saved = path.read_bytes()
+        stray = self.files.parent / path.name
+        stray.write_bytes(saved)
+        os.utime(path, (path.stat().st_mtime - 60,) * 2)
+        read, reads = presets_module.read_preset, []
+
+        def gone_after_one_read(p):
+            data = read(p)
+            if p == stray:
+                reads.append(p)
+                stray.unlink(missing_ok=True)
+                os.utime(path, (path.stat().st_mtime - 60,) * 2)
+            return data
+
+        stat = Path.stat
+        newer = os.stat(stray)
+        still_there = mock.patch.object(Path, "stat", lambda p, **k: newer if p == stray else stat(p, **k))
+        gone = mock.patch.object(presets_module, "read_preset", gone_after_one_read)
+        with gone, still_there, contextlib.suppress(FileNotFoundError):
+            adopt_stray_presets(self.files.parent)
+        self.assertEqual(json.loads(path.read_bytes()), json.loads(saved))
 
     def test_a_locked_file_in_the_folder_root_is_left_alone(self):
         self.syncer().sync()

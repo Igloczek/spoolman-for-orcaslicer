@@ -5,6 +5,7 @@
 
 A user preset in OrcaSlicer has a `.info` file next to its `.json`; signed in to the Orca cloud, OrcaSlicer syncs presets by it (`presets.py`):
 
+- An **`.info` without its preset** is a request to delete the cloud copy: OrcaSlicer 2.5.4 scans for them once at startup (`scan_orphaned_info_files`), whatever their `sync_info`. Never leave one, not even between two steps (`adopt_stray_presets`).
 - A preset the plugin creates gets **no `.info`**: OrcaSlicer uploads it as new. A `setting_id` without `sync_info` would look uploaded already, and the cloud sync would delete it as removed elsewhere.
 - Updating a preset that has a `setting_id` sets `sync_info = update` and a new `updated_time`; removing one sets `sync_info = delete`, so the cloud copy goes too.
 - Presets the plugin didn't write are never changed (`is_ours`: only a preset whose `filament_id` starts with `SPOOLMAN_`).

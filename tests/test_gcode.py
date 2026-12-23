@@ -203,6 +203,33 @@ class EstimateBooking(unittest.TestCase):
         self.assertEqual(self.book(["; filament used [g] = 1.23\n"], ["SPOOLMAN_S16"]), [])  # said once
         self.assertFalse(hasattr(self.spoolman, "uses"))
 
+    def stopped_in_the_first(self):
+        """OrcaSlicer stops while spool 16 is being booked."""
+        stops = mock.patch.object(self.spoolman, "use", mock.Mock(side_effect=KeyboardInterrupt), create=True)
+        with stops, self.assertRaises(KeyboardInterrupt):
+            self.book(self.FOOTER, ["SPOOLMAN_S16", "SPOOLMAN_S17"])
+
+    def test_an_unconfirmed_spool_is_named_when_another_fails_too(self):
+        for refused in (True, False):
+            with self.subTest(refused=refused):
+                self.ledger.unlink(missing_ok=True)
+                self.stopped_in_the_first()
+                error = self.booking_fails(17, SpoolmanError("HTTP 500", refused=refused))
+                self.assertIsInstance(error, BookedInPartError)
+                self.assertTrue(str(error).startswith("HTTP 500"))
+                self.assertIn(self.UNCONFIRMED, str(error))
+                self.assertEqual("Check spool 17" in str(error), not refused)
+
+    def test_an_unconfirmed_spool_that_is_gone_by_now_is_named_too(self):
+        for ids in (["GFL99", "SPOOLMAN_S17"], ["GFL99", "SPOOLMAN_S404"]):
+            with self.subTest(ids=ids):
+                self.ledger.unlink(missing_ok=True)
+                self.stopped_in_the_first()
+                with self.assertRaises(BookedInPartError) as caught:
+                    self.book(self.FOOTER, ids)
+                self.assertIn(self.UNCONFIRMED, str(caught.exception))
+                self.assertEqual(self.book(self.FOOTER, ids), [])  # said once
+
     def booking_fails(self, spool, error, ids=("SPOOLMAN_S16", "SPOOLMAN_S17")):
         """The message of a booking whose request for `spool` ends in `error`."""
         use = self.spoolman.use
@@ -257,18 +284,16 @@ class EstimateBooking(unittest.TestCase):
         return mock.patch.object(gcode_module, "write_json", save)
 
     def test_a_ledger_that_stops_saving_names_what_is_booked(self):
-        with self.ledger_fails_at(2), self.assertRaises(BookedInPartError) as caught:
+        with self.ledger_fails_at(3), self.assertRaises(BookedInPartError) as caught:
             self.book(self.FOOTER, ["SPOOLMAN_S16", "SPOOLMAN_S17"])
         self.assertEqual(str(caught.exception), "disk full. Booked before that: 1.2 g to spool 16")
-        with self.assertRaisesRegex(BookedInPartError, "Check spool 16"):  # all the ledger knows
-            self.book(self.FOOTER, ["SPOOLMAN_S16", "SPOOLMAN_S17"])
+        self.assertEqual(self.book(self.FOOTER, ["SPOOLMAN_S16", "SPOOLMAN_S17"]), [(1, 17, 0.40)])
         self.assertEqual(self.spoolman.uses, [(16, 1.23), (17, 0.4)])
 
     def test_everything_booked_is_a_success_even_when_the_last_save_fails(self):
-        with self.ledger_fails_at(3):
+        with self.ledger_fails_at(5):
             self.assertEqual(len(self.book(self.FOOTER, ["SPOOLMAN_S16", "SPOOLMAN_S17"])), 2)
-        with self.assertRaisesRegex(BookedInPartError, "Check spool 17"):  # all the ledger knows
-            self.book(self.FOOTER, ["SPOOLMAN_S16", "SPOOLMAN_S17"])
+        self.assertEqual(self.book(self.FOOTER, ["SPOOLMAN_S16", "SPOOLMAN_S17"]), [])
         self.assertEqual(len(self.spoolman.uses), 2)
 
     def test_a_refused_spool_the_ledger_keeps_has_to_be_booked_by_hand(self):

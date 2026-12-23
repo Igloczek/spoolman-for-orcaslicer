@@ -2,6 +2,7 @@
 
 import http.client
 import json
+import socket
 import socketserver
 import threading
 import unittest
@@ -163,11 +164,17 @@ class HostileAnswers(unittest.TestCase):
             (b"HTTP/1.1 404 Not Found\r\nContent-Length: 100\r\n\r\nbroken off", True),
             (b"HTTP/1.1 504 Gateway Timeout\r\nContent-Length: 0\r\n\r\n", False),
             (lost, False),
+            (b"HTTP/1.1 302 Found\r\nLocation: /login\r\nContent-Length: 0\r\n\r\n", False),
             (b"", False),
         ):
             with self.subTest(answer=answer[:30]), self.assertRaises(SpoolmanError) as ctx:
                 self.call(answer, "use", 1, 2.5)
             self.assertEqual(ctx.exception.refused, refused)
+        for error in (TimeoutError("timed out"), OSError(113, "No route to host")):
+            connect = mock.patch.object(socket, "create_connection", side_effect=error)
+            with self.subTest(error=error), connect, self.assertRaises(SpoolmanError) as ctx:
+                Spoolman("http://127.0.0.1").use(1, 2.5)
+            self.assertTrue(ctx.exception.refused)  # no connection, no request
         with RawServer(b"") as server:
             closed = server.port
         with self.assertRaises(SpoolmanError) as ctx:

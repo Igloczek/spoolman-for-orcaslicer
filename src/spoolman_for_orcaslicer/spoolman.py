@@ -5,7 +5,6 @@ from __future__ import annotations
 import base64
 import http.client
 import json
-import socket
 import urllib.parse
 from typing import Any
 
@@ -107,8 +106,7 @@ class Spoolman:
         try:
             status, payload = self.exchange(method, parts, data, headers)
         except OSError as exc:
-            never_sent = isinstance(exc, (ConnectionRefusedError, socket.gaierror))
-            raise SpoolmanError(f"Cannot reach Spoolman at {self.shown_url}: {exc}", refused=never_sent) from exc
+            raise self.unreachable(exc) from exc
         except (http.client.InvalidURL, ValueError) as exc:  # a space or another character no address has
             raise SpoolmanError(f"Not a valid address: {self.shown_url}") from exc
         except http.client.HTTPException as exc:
@@ -116,8 +114,8 @@ class Spoolman:
                 f"Spoolman {method} {path}: the answer broke off or isn't HTTP ({type(exc).__name__}); "
                 f"is {self.shown_url} Spoolman's address?"
             ) from exc
-        if status >= 400:
-            raise SpoolmanError(f"Spoolman {method} {path}: HTTP {status}", refused=status < 500)
+        if not 200 <= status < 300:
+            raise SpoolmanError(f"Spoolman {method} {path}: HTTP {status}", refused=400 <= status < 500)
         if len(payload) > MAX_ANSWER_BYTES:
             raise SpoolmanError(f"Spoolman {method} {path}: the answer is too large")
         try:
@@ -138,11 +136,18 @@ class Spoolman:
             parts.hostname, parts.port or (443 if https else 80), timeout=self.timeout
         )
         try:
-            connection.request(
-                method, urllib.parse.urlunsplit(("", "", parts.path, parts.query, "")), body=data, headers=headers
-            )
+            connection.putrequest(method, urllib.parse.urlunsplit(("", "", parts.path, parts.query, "")))
+            for name, value in headers.items():
+                connection.putheader(name, value)
+            if data is not None:
+                connection.putheader("Content-Length", str(len(data)))
+            try:
+                connection.connect()  # nothing is sent before; request() wouldn't tell which one failed
+            except OSError as exc:
+                raise self.unreachable(exc, refused=True) from exc
+            connection.endheaders(data)
             response = connection.getresponse()
-            if response.status >= 400:  # the status says it all, also when the rest breaks off
+            if not 200 <= response.status < 300:  # the status says it all, also when the rest breaks off
                 return response.status, b""
             payload = response.read(MAX_ANSWER_BYTES + 1)
             # Unlike read(), read(n) doesn't complain when the answer ends early.
@@ -151,6 +156,9 @@ class Spoolman:
             return response.status, payload
         finally:
             connection.close()
+
+    def unreachable(self, exc: OSError, refused: bool = False) -> SpoolmanError:
+        return SpoolmanError(f"Cannot reach Spoolman at {self.shown_url}: {exc}", refused=refused)
 
     def unexpected(self, method: str, path: str) -> SpoolmanError:
         return SpoolmanError(f"Spoolman {method} {path}: unexpected answer; is {self.shown_url} Spoolman's address?")

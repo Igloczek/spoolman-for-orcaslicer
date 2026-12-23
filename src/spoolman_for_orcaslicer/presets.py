@@ -155,6 +155,10 @@ def read_preset(path: Path) -> dict | None:
     return legacy if named and list(data) != sorted(data) else data
 
 
+def has_our_id(preset: dict) -> bool:
+    return str(preset.get("filament_id", "")).startswith(ID_PREFIX)
+
+
 def written_by_us(path: Path) -> bool:
     """True for a missing file or one this plugin wrote; never a preset the user made, or one that
     can't be read."""
@@ -164,7 +168,7 @@ def written_by_us(path: Path) -> bool:
         data = read_preset(path)
     except OSError:
         return False
-    return isinstance(data, dict) and str(data.get("filament_id", "")).startswith(ID_PREFIX)
+    return data is not None and has_our_id(data)
 
 
 def is_ours(path: Path) -> bool:
@@ -174,13 +178,11 @@ def is_ours(path: Path) -> bool:
     return written_by_us(path) and written_by_us(root_copy)
 
 
-def move_preset(source: Path, target: Path) -> None:
-    """Move a preset file and its .info, which goes first: an interrupted move starts again from the
-    preset, and one without its .info would lose its cloud copy."""
+def copy_file(source: Path, target: Path) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
-    if source.with_suffix(".info").exists():
-        source.with_suffix(".info").replace(target.with_suffix(".info"))
-    source.replace(target)
+    tmp = target.with_name(target.name + ".tmp")
+    tmp.write_bytes(source.read_bytes())
+    tmp.replace(target)
 
 
 def adopt_stray_presets(folder: Path) -> list[str]:
@@ -189,22 +191,32 @@ def adopt_stray_presets(folder: Path) -> list[str]:
     Where both copies exist, OrcaSlicer loaded the one in base/. The newer copy stays: a newer root
     copy is the plugin's last update, which never reached OrcaSlicer; a newer base/ copy was saved in
     OrcaSlicer, and the sync takes its edits as usual. Returns the names of the presets whose base/
-    copy was replaced: OrcaSlicer has to load them again."""
+    copy was replaced: OrcaSlicer has to load them again.
+
+    OrcaSlicer takes an .info without its preset for a request to delete the cloud copy. So both files
+    are copied before the .info and then the preset go; an interrupted move is finished the next time."""
     replaced = []
     for stray in sorted(folder.glob("*.json")):
-        if not written_by_us(stray):
+        try:
+            data = read_preset(stray)
+        except OSError:
+            continue
+        if data is None or not has_our_id(data):
             continue  # the user's own preset
         target = folder / BASE_FOLDER / stray.name
-        if not target.exists():
-            move_preset(stray, target)  # the copy OrcaSlicer loaded: nothing changes for it
-        elif not written_by_us(target):
+        if not written_by_us(target):
             continue  # a preset of the user's has this name in base/: leave both alone
-        elif stray.stat().st_mtime > target.stat().st_mtime:
-            save_preset(target, read_preset(stray))  # marks a cloud copy for upload
-            stray.unlink()
+        newer = target.exists() and stray.stat().st_mtime > target.stat().st_mtime
+        if not target.exists():
+            copy_file(stray, target)  # the copy OrcaSlicer loaded: nothing changes for it
+        info, target_info = stray.with_suffix(".info"), target.with_suffix(".info")
+        if info.exists() and not target_info.exists():
+            copy_file(info, target_info)
+        if newer:
+            save_preset(target, data)  # marks a cloud copy for upload
             replaced.append(stray.stem)
-        else:
-            stray.unlink()
+        info.unlink(missing_ok=True)
+        stray.unlink()
     return replaced
 
 
