@@ -1,7 +1,7 @@
 """The real path against recorded Spoolman: the plugin's own HTTP client, sync, push and booking.
 
 `scenario()` is what a user does: the first sync (the plugin creates its extra fields), a setting
-edited in OrcaSlicer goes back to Spoolman, the next sync, and a print booked from the slicer's
+edited in OrcaSlicer goes back to Spoolman, the next sync, that setting cleared again, and a print booked from the slicer's
 estimate. `dev/record_spoolman.py` runs it against a real Spoolman in Docker, through a proxy that
 records every request and response into `tests/fixtures/spoolman-<version>.json`;
 `tests/test_real_spoolman.py` replays those recordings over HTTP and checks the plugin makes exactly
@@ -62,7 +62,8 @@ FOOTER = [
     "; filament cost = 0.09, 0.02\n",
     "; total filament used [g] = 5.48\n",
 ]
-EDIT = {"filament_flow_ratio": ["0.95"], "nozzle_temperature": ["225"]}
+EDIT = {"filament_flow_ratio": ["0.95"], "nozzle_temperature": ["225"], "filament_z_hop": ["0.4"]}
+CLEAR = {"filament_z_hop": ["nil"]}
 
 
 def scenario(url: str, root: Path) -> dict:
@@ -78,11 +79,18 @@ def scenario(url: str, root: Path) -> dict:
     black = next(s for s in spools if s["filament"]["name"] == "PETG Black")
     name = json.loads(state.read_text(encoding="utf-8"))[f"spool:{white['id']}"]["name"]
     preset = folder / f"{name}.json"
-    saved = json.loads(preset.read_text(encoding="utf-8"))
-    saved.update(EDIT)  # what OrcaSlicer writes when the user saves the preset
-    preset.write_text(json.dumps(saved), encoding="utf-8")
+
+    def orca_saves(edits: dict) -> None:
+        """What OrcaSlicer writes when the user saves the preset."""
+        saved = json.loads(preset.read_text(encoding="utf-8"))
+        preset.write_text(json.dumps({**saved, **edits}), encoding="utf-8")
+
+    orca_saves(EDIT)
     pushed = syncer().push_saved(name)
     second = syncer().sync()
+    orca_saves(CLEAR)
+    cleared = syncer().push_saved(name)
+    third = syncer().sync()
     booked = book_estimate(
         ["G1 X1\n", *FOOTER],
         Spoolman(url),
@@ -94,13 +102,15 @@ def scenario(url: str, root: Path) -> dict:
     return {
         "created": sorted(first.created),
         "fields_added": first.fields_added,
-        "errors": first.errors + pushed.errors + second.errors,
+        "errors": first.errors + pushed.errors + second.errors + cleared.errors + third.errors,
         "pushed": pushed.pushed,
         "second": {"created": second.created, "updated": second.updated, "pushed": second.pushed},
+        "cleared": cleared.pushed,
+        "third": {"created": third.created, "updated": third.updated, "pushed": third.pushed},
         "booked": [[tool, spool == white["id"], grams] for tool, spool, grams in booked],
         "preset": {
             k: json.loads(preset.read_text(encoding="utf-8")).get(k)
-            for k in ("filament_flow_ratio", "nozzle_temperature")
+            for k in ("filament_flow_ratio", "nozzle_temperature", "filament_z_hop")
         },
     }
 

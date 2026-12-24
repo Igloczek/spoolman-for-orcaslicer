@@ -231,6 +231,32 @@ class Retraction(OrcaEdits):
         self.syncer().sync()
         self.assertEqual(canonical(self.profile(self.NAME)["filament_z_hop"]), "nil")
 
+    def test_clearing_sticks_whether_spoolman_replaces_or_merges_extra(self):
+        for merges in (False, True):
+            for way in ("push_saved", "sync"):
+                with self.subTest(merges=merges, way=way):
+                    self.tearDown()
+                    self.setUp()
+                    self.spoolman.merges = merges
+                    self.set_extra(2, filament_z_hop="0.4", filament_wipe="true")
+                    self.spoolman.data[1]["filament"]["extra"]["other_tool"] = '"keep me"'
+                    self.syncer().sync()
+                    self.orca_saves(self.NAME, filament_z_hop="nil", filament_retraction_length="0.8")
+                    if way == "push_saved":
+                        self.syncer().push_saved(self.NAME)
+                    for _ in range(2):
+                        self.syncer().sync()
+                    self.assertEqual(
+                        self.spoolman.data[1]["filament"]["extra"],
+                        {
+                            "other_tool": '"keep me"',
+                            "orca_filament_wipe": "true",
+                            "orca_filament_retraction_length": "0.8",
+                        },
+                    )
+                    self.assertFalse(self.syncer().sync().changed)
+                    self.assertEqual(canonical(self.profile(self.NAME)["filament_z_hop"]), "nil")
+
     def test_push_keeps_the_other_extra_fields(self):
         # Spoolman 0.23 replaces `extra` on PATCH: the plugin must send the fields it didn't change too.
         self.set_extra(2, filament_retraction_length="0.8", filament_retraction_speed="30")
