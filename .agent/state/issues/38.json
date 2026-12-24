@@ -120,12 +120,21 @@
       "at": "2026-12-24T19:32:57Z",
       "by": "workflow:ecebba8996efcd06a736661a3f2f7af1",
       "action": "position"
+    },
+    {
+      "at": "2026-12-24T19:34:10Z",
+      "by": "workflow:ecebba8996efcd06a736661a3f2f7af1",
+      "action": "about to post post"
     }
   ],
   "pending": {
     "5733363ac6a1275a3e64695833dff0f5:post": {
       "hash": "39206bf398b5510a",
       "at": "2026-12-24T14:38:25Z"
+    },
+    "ecebba8996efcd06a736661a3f2f7af1:post": {
+      "hash": "34c381223ff030ee",
+      "at": "2026-12-24T19:34:09Z"
     }
   }
 }
