@@ -150,7 +150,14 @@ def load_into_orca(report: Report) -> None:
             report.loaded.append(name)
         except Exception as exc:  # no tools permission, a dialog in the way...
             log(f"couldn't load {name!r} now; it loads at the next start: {exc}")
-    Plugin.syncer().loaded(report.loaded)
+    if not report.loaded:
+        return
+    try:
+        Plugin.syncer().loaded(report.loaded)
+    except OSError as exc:
+        error = f"Couldn't save the sync state: {exc}"
+        if error not in report.errors:
+            report.errors.append(error)
 
 
 def sync_now(automatic: bool, live: bool) -> None:
@@ -164,7 +171,8 @@ def sync_now(automatic: bool, live: bool) -> None:
         if report.needs_restart and not can_drive_orca():
             report.note = LIVE_NOTE
         # Renames (grams left) are routine; anything else is worth a message.
-        if not automatic or report.created or report.updated or report.removed or report.errors:
+        news = report.created or report.updated or report.removed or report.kept or report.overruled
+        if not automatic or news or report.errors:
             message(report.summary(), icon="warning" if report.errors else "info")
         if automatic and not live and report.stale:
             notify(
