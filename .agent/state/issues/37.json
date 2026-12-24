@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "repo": "Igloczek/spoolman-for-orcaslicer",
+  "issue": 37,
+  "title": "Filament settings the plugin does not sync have to be set by hand on every spool preset: no cooling for the first layers, keep fan always on, fan and slow-down layer time, overhang fan speed and threshold, internal bridge fan speed, XY shrinkage, adaptive pressure advance, air filtration and exhaust fan, softening and recommended nozzle temperatures, multi-tool ramming. Explicit request: review and merge the pull request that adds them to the synced settings (G-code settings stay excluded).",
+  "kind": "pr",
+  "reporter": "astranberg",
+  "affectedUsers": [],
+  "owner": null,
+  "resolution": "fix",
+  "problem": "Filament settings the plugin does not sync have to be set by hand on every spool preset: no cooling for the first layers, keep fan always on, fan and slow-down layer time, overhang fan speed and threshold, internal bridge fan speed, XY shrinkage, adaptive pressure advance, air filtration and exhaust fan, softening and recommended nozzle temperatures, multi-tool ramming. Explicit request: review and merge the pull request that adds them to the synced settings (G-code settings stay excluded).",
+  "acceptance": "With a plugin build that carries the change, the reporter sets the listed settings once for a filament and sees them on that filament's spool presets in OrcaSlicer without setting them by hand on each preset.",
+  "items": [
+    {
+      "id": "original",
+      "summary": "Filament settings the plugin does not sync have to be set by hand on every spool preset: no cooling for the first layers, keep fan always on, fan and slow-down layer time, overhang fan speed and threshold, internal bridge fan speed, XY shrinkage, adaptive pressure advance, air filtration and exhaust fan, softening and recommended nozzle temperatures, multi-tool ramming. Explicit request: review and merge the pull request that adds them to the synced settings (G-code settings stay excluded).",
+      "status": "open"
+    }
+  ],
+  "positions": [],
+  "flags": [],
+  "comments": [],
+  "closed": null,
+  "history": [
+    {
+      "at": "2026-12-24T09:21:43Z",
+      "by": "workflow:78dcfd12677aae9097f3da8be116b66f/agent",
+      "action": "init"
+    }
+  ]
+}
