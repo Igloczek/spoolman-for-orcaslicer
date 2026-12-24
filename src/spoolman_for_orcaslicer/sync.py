@@ -16,6 +16,7 @@ from .presets import (
     build_preset,
     edits_in,
     is_ours,
+    is_text,
     merge,
     preset_path,
     read_preset,
@@ -23,7 +24,9 @@ from .presets import (
     save_preset,
 )
 from .spoolman import Spoolman, SpoolmanError
-from .values import canonical, encode_extra
+from .values import encode_extra, per_variant
+
+KEPT_NOTE = "Kept in this preset only (one value per nozzle type, Spoolman holds one for all)"
 
 
 @dataclass
@@ -33,6 +36,7 @@ class Report:
     renamed: list[str] = field(default_factory=list)
     removed: list[str] = field(default_factory=list)
     pushed: list[str] = field(default_factory=list)
+    kept: list[str] = field(default_factory=list)  # edits Spoolman can't hold: they stay in the preset
     fields_added: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
     loaded: list[str] = field(default_factory=list)  # applied to the running OrcaSlicer already
@@ -56,6 +60,7 @@ class Report:
                 ("Renamed", self.renamed),
                 ("Removed", self.removed),
                 ("Saved to Spoolman", self.pushed),
+                (KEPT_NOTE, self.kept),
                 ("New Spoolman fields", self.fields_added),
                 ("Errors", self.errors),
             )
@@ -102,17 +107,25 @@ class Syncer:
         self, fids: list[int], saved: dict, edits: list[str], fields: dict[str, dict], report: Report
     ) -> dict[str, str]:
         """Write edited settings to the Spoolman filaments sharing them; returns the extra written."""
-        extra = {}
+        extra, kept = {}, []
         for key in edits:
             definition = fields.get(EXTRA_PREFIX + key) if key in SYNCED else None
             if not definition:
                 continue
-            if canonical(saved[key]) in (None, "", "nil"):
+            values = per_variant(saved[key], is_text(key))
+            if len(values) > 1:
+                # Even when they are all the same: OrcaSlicer writes these lists from memory, also for a
+                # setting that has changed in Spoolman since, so they don't show what the user wants.
+                kept.append(SYNCED[key][0])
+                continue
+            if values in ([None], [""], ["nil"]):
                 extra[EXTRA_PREFIX + key] = None  # back to no override: the printer's value applies
                 continue
             encoded = encode_extra(definition, saved[key])
             if encoded is not None:
                 extra[EXTRA_PREFIX + key] = encoded
+        if kept:
+            report.kept.append(f"{saved.get('name', fids[0])}: " + ", ".join(kept))
         if extra:
             for fid in fids:
                 self.spoolman.set_filament_extra(fid, extra)
