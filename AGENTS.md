@@ -44,7 +44,7 @@ Changing any of this goes through the playbook's council; breaking it is the mai
 - Only the `SYNCED` keys are read from Spoolman, so whoever can edit Spoolman can't put G-code into every print.
 - A failed sync or booking never blocks slicing or an export; one clear message.
 - Features that need OrcaSlicer 2.6 (live updates) degrade quietly on 2.5.
-- Spoolman 0.23 replaces a filament's `extra` on PATCH, newer releases merge it: read, merge, then write.
+- Spoolman up to 0.25 replaces a filament's `extra` on PATCH, 0.26 and newer merge it and clear a key only on `null`: read, merge, write, then check the answer.
 - Security review (sweep and maintenance): `spoolman.py` contacts only the configured address (no redirects, no other hosts); messages and logs show it through `redact_url`, so `user:password` never reaches a log.
 - Live testing: never save G-code files (G-code reaches a printer only through OrcaSlicer's Upload or Print); never show a user's printer, spools, prices or addresses in screenshots, logs or GitHub.
 - The README comparison table is fair: a cell about another plugin comes from its code or docs, `?` where unverified. Never copy code from a GPL project (Spooler is GPL) into this MIT one.

@@ -10,7 +10,7 @@ from unittest import mock
 
 from spoolman_for_orcaslicer.catalog import Catalog, SystemFilament
 from spoolman_for_orcaslicer.config import SYNCED
-from spoolman_for_orcaslicer.spoolman import Spoolman
+from spoolman_for_orcaslicer.spoolman import Spoolman, SpoolmanError
 from spoolman_for_orcaslicer.sync import Syncer
 
 
@@ -110,11 +110,13 @@ class FakeSpoolman(Spoolman):
             # Like Spoolman 0.23 to 0.25: `extra` replaces the filament's extra fields as a whole.
             fid = int(path.rsplit("/", 1)[1])
             self.patches.append((fid, body["extra"]))
+            if not self.merges and None in body["extra"].values():
+                raise SpoolmanError(f"Spoolman PATCH {path}: HTTP 422", refused=True)
             for spool in self.data:
                 if spool["filament"]["id"] == fid:
                     extra = {**(spool["filament"]["extra"] if self.merges else {}), **body["extra"]}
                     spool["filament"]["extra"] = {k: v for k, v in extra.items() if v is not None}
-            return {}
+            return self.request("GET", path)
         if method == "PUT" and path.endswith("/use"):
             sid = int(path.split("/")[-2])
             self.uses = [*getattr(self, "uses", []), (sid, body["use_weight"])]
