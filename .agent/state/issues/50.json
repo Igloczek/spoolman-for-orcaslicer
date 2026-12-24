@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "repo": "Igloczek/spoolman-for-orcaslicer",
+  "issue": 50,
+  "title": "scripts/release-check refuses a test build when the branch is behind main only by files in .agent/oss/.",
+  "kind": "issue",
+  "reporter": "Igloczek",
+  "affectedUsers": [],
+  "owner": null,
+  "resolution": "fix",
+  "problem": "scripts/release-check refuses a test build when the branch is behind main only by files in .agent/oss/.",
+  "acceptance": "The playbook settles whether a change to .agent/oss/ alone needs a new merge and review, and release-check follows it, with a test if it changes.",
+  "items": [
+    {
+      "id": "original",
+      "summary": "scripts/release-check refuses a test build when the branch is behind main only by files in .agent/oss/.",
+      "status": "open"
+    }
+  ],
+  "positions": [],
+  "flags": [],
+  "comments": [],
+  "closed": null,
+  "history": [
+    {
+      "at": "2026-12-24T20:32:41Z",
+      "by": "Chief of staff",
+      "action": "init"
+    }
+  ]
+}
