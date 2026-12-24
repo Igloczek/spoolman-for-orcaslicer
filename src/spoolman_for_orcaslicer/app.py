@@ -11,7 +11,7 @@ from .config import BOOKING, DEFAULT_MACRO, DEFAULTS, LEGACY_KEYS, MODES, RESYNC
 from .files import readable_json, write_json
 from .gcode import clean_macro
 from .log import log
-from .orca_host import can_drive_orca, message, notify, orca, run_command, system_catalog
+from .orca_host import can_drive_orca, message, notify, orca, orca_session, run_command, system_catalog
 from .pages import ICON_INLINE, LIVE_NOTE, SETTINGS_HTML
 from .presets import filament_folder, preset_path
 from .spoolman import Spoolman, SpoolmanError, normalize_url
@@ -84,6 +84,7 @@ class Plugin:
             per_spool=settings["profiles"] != "filament",
             delete_live=delete_in_orca,
             rename_live=rename_in_orca,
+            session=orca_session(),
         )
 
 
@@ -146,6 +147,7 @@ def load_into_orca(report: Report) -> None:
             report.loaded.append(name)
         except Exception as exc:  # no tools permission, a dialog in the way...
             log(f"couldn't load {name!r} now; it loads at the next start: {exc}")
+    Plugin.syncer().loaded(report.loaded)
 
 
 def sync_now(automatic: bool, live: bool) -> None:
@@ -176,6 +178,17 @@ def sync_now(automatic: bool, live: bool) -> None:
 
 def start_sync(automatic: bool, live: bool = False) -> None:
     threading.Thread(target=sync_now, args=(automatic, live), daemon=True).start()
+
+
+def orca_started() -> None:
+    """Note which presets OrcaSlicer has loaded, then sync if the user wants that at startup."""
+    with Plugin.sync_lock:
+        try:
+            Plugin.syncer().opened()
+        except Exception as exc:
+            log(f"couldn't look at the presets at startup: {exc}")
+    if Plugin.settings()["sync_on_startup"]:
+        start_sync(automatic=True)
 
 
 def keep_syncing() -> None:

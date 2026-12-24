@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import sys
+import uuid
 from typing import Any
 
 from .catalog import Catalog, SystemFilament
@@ -36,6 +38,13 @@ def system_catalog() -> Catalog:
         return {key: preset.config_value(key) for key in preset.config_keys()}
 
     return Catalog(filaments, config_of)
+
+
+def orca_session() -> str:
+    """A name for this run of OrcaSlicer. It outlives a reload of the plugin: OrcaSlicer's presets do too."""
+    if not hasattr(sys, "_spoolman_for_orcaslicer_session"):
+        sys._spoolman_for_orcaslicer_session = uuid.uuid4().hex
+    return sys._spoolman_for_orcaslicer_session
 
 
 def can_drive_orca() -> bool:

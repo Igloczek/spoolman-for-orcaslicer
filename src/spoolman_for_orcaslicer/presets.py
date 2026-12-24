@@ -11,7 +11,7 @@ from .config import EXTRA_PREFIX, ID_PREFIX, NOT_COPIED, OURS, PERCENTS, PLATE_T
 from .files import json_object, legacy_encoding, read_file, write_json
 from .naming import material_of, vendor_of, without_plus
 from .spoolman import SpoolmanError
-from .values import as_setting, canonical, decode_extra, same_setting
+from .values import as_setting, canonical, decode_extra
 
 
 def build_preset(catalog: Catalog, filament: dict, name: str, filament_id: str, version: str) -> tuple[dict, str]:
@@ -78,28 +78,25 @@ def build_preset(catalog: Catalog, filament: dict, name: str, filament_id: str, 
 
 
 def edits_in(saved: dict | None, last_built: dict | None) -> list[str]:
-    """Keys of the preset changed in OrcaSlicer since the plugin last wrote it."""
+    """Keys without a Spoolman field changed in OrcaSlicer since the plugin last wrote the preset."""
     if not saved or not last_built:
         return []
     return [
         key
         for key, value in saved.items()
         if key not in OURS
+        and key not in SYNCED
         and key in last_built
         and canonical(value) != canonical(last_built[key])
-        and not (key in SYNCED and same_setting(value, last_built[key], text=is_text(key)))
     ]
 
 
-def is_text(key: str) -> bool:
-    return SYNCED[key][1] == "text"
-
-
 def merge(built: dict, saved: dict | None, edits: list[str]) -> dict:
-    """The built preset plus the edits made in OrcaSlicer and the keys OrcaSlicer added on saving."""
+    """The built preset plus the edits made in OrcaSlicer and the keys OrcaSlicer added on saving. The same
+    value stays the way OrcaSlicer wrote it, so its save is no reason to write the file again."""
     merged = dict(built)
     for key, value in (saved or {}).items():
-        if key not in OURS and (key in edits or key not in merged):
+        if key not in OURS and (key in edits or key not in merged or canonical(value) == canonical(merged[key])):
             merged[key] = value
     return merged
 

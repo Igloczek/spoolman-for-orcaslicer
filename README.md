@@ -194,9 +194,10 @@ sync never overwrites them.
 
 OrcaSlicer keeps one value per nozzle type (Direct Drive SF, HF, …) for some
 settings, such as flow ratio and pressure advance. Spoolman holds one value,
-and it applies to all of them. Edit these settings in Spoolman to share them:
-an edit in OrcaSlicer stays in that preset, and the plugin says so. To take
-Spoolman's value there again, set it for every nozzle type in that preset.
+and it applies to every nozzle type. Edit one nozzle type and that value goes to
+Spoolman and from there to every nozzle type of the filament's other spools; the
+preset you edited keeps its other values. If you tune nozzle types separately,
+those values stay in that preset, and the plugin says so.
 
 </details>
 

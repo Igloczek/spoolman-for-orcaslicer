@@ -4,6 +4,20 @@ All notable changes are documented here. This project follows Semantic Versionin
 
 ## Unreleased
 
+Flow ratio, pressure advance, nozzle temperature and retraction edited in OrcaSlicer now reach Spoolman with every profile.
+
+### Changed
+
+- **Edits of settings with one value per nozzle type go to Spoolman.** Many OrcaSlicer profiles, including its Generic ones, have those. Edit one nozzle type, and the filament's other spools get that value for every nozzle type; the preset you edited keeps its other values. Set different values for several nozzle types, and they stay in that preset, as before.
+- **The first sync after updating sends such edits you made earlier.** If you changed flow ratio, pressure advance, nozzle temperature or retraction for one nozzle type, that value now goes to Spoolman and to the filament's other spools. When two spools of a filament differ, the later spool's value wins and the sync names the other one. Presets you didn't edit send nothing.
+
+### Fixed
+
+- **Saving a preset no longer undoes a change made in Spoolman.** After a sync, OrcaSlicer 2.5 keeps the old value in memory until you restart it, and saving the preset wrote it back to Spoolman. The plugin now recognises the old value and puts the synced one back.
+- **Saving a preset no longer makes the next sync report it as updated** when nothing in it changed.
+
+## NEXT
+
 Saving a preset no longer turns settings off in Spoolman.
 
 ### Fixed

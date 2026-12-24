@@ -38,7 +38,7 @@ class RealSpoolman(unittest.TestCase):
                 self.assertEqual(len(outcome["created"]), sum(not archived for *_, archived in SEED["spools"]))
                 self.assertEqual(outcome["second"], {"created": [], "updated": [], "pushed": []})
                 self.assertEqual(outcome["third"]["pushed"], [])
-                self.assertEqual(outcome["preset"]["filament_z_hop"], "nil")
+                self.assertEqual(outcome["preset"]["filament_z_hop"], ["nil"])
                 self.assertEqual([[tool, ours] for tool, ours, _ in outcome["booked"]], [[0, True], [1, False]])
 
     def test_real_spoolman_kept_other_fields_and_booked(self):

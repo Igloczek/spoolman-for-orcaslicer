@@ -5,7 +5,7 @@ from __future__ import annotations
 import threading
 from pathlib import Path
 
-from .app import Plugin, keep_syncing, open_settings, push_saved, start_sync
+from .app import Plugin, keep_syncing, open_settings, orca_started, push_saved, start_sync
 from .booking import book_print
 from .gcode import split_list
 from .log import log
@@ -20,9 +20,8 @@ if orca is not None:
 
         def on_load(self):
             Plugin.init()
-            settings = Plugin.settings()
-            if settings["spoolman_url"] and settings["sync_on_startup"]:
-                timer = threading.Timer(5.0, start_sync, kwargs={"automatic": True})  # after presets load
+            if Plugin.settings()["spoolman_url"]:
+                timer = threading.Timer(5.0, orca_started)  # after presets load
                 timer.daemon = True
                 timer.start()
 

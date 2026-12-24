@@ -952,16 +952,23 @@ class Encoding(SpoolProfiles):
                 json.loads(path.read_text(encoding="cp1252")), json.loads(path.read_text(encoding="utf-8"))
             )
 
+    def state_without_times(self):
+        state = json.loads(self.state.read_bytes().decode("utf-8"))
+        for entry in state.values():
+            for session in entry["sessions"].values():
+                del session["seen"]
+        return state
+
     def test_files_of_0_2_1_are_still_ours_and_become_utf8(self):
         self.syncer().sync()
-        state = json.loads(self.state.read_text(encoding="utf-8"))
+        state = self.state_without_times()
         self.as_written_by_0_2_1()
         with self.on_windows():
             report = self.syncer().sync()
             self.assertEqual((report.errors, report.created, report.removed), ([], [], []))
             self.assertIn(self.NAME, report.updated)  # OrcaSlicer couldn't read the old file: load it
             self.assertFalse(self.syncer().sync().changed)
-        self.assertEqual(json.loads(self.state.read_bytes().decode("utf-8")), state)
+        self.assertEqual(self.state_without_times(), state)
         for path in self.files.iterdir():
             self.assertEqual(json.loads(path.read_bytes().decode("utf-8"))["name"], path.stem)
         self.assertEqual(self.spoolman.patches, [])  # reading an old file is not an edit
