@@ -9,7 +9,7 @@ Tune a filament's cooling once, and every spool of it gets the settings.
 ### Added
 
 - **More cooling settings sync.** No cooling for the first layers, full fan speed at layer, keep fan always on, the layer times for the fan and for slowing down, min print speed, and the fan for overhangs and bridges. Thanks to @astranberg for this and the settings below (#37).
-- **Shrinkage, adaptive pressure advance and temperature limits sync too.** Shrinkage in XY and Z, the adaptive pressure advance switches, measurements and bridge value, the softening temperature and the recommended nozzle temperature range. Edit the measurements in OrcaSlicer: Spoolman's field has a single line.
+- **Shrinkage, adaptive pressure advance and temperature limits sync too.** Shrinkage in XY and Z, the adaptive pressure advance switches, measurements and bridge value, the softening temperature and the recommended nozzle temperature range. Edit the measurements in OrcaSlicer: Spoolman's field has a single line. In profiles with one value per nozzle type, what you edit in OrcaSlicer for adaptive pressure advance and the recommended temperatures stays in that preset.
 
 ### Changed
 
@@ -17,7 +17,29 @@ Tune a filament's cooling once, and every spool of it gets the settings.
 
 ### Fixed
 
-- **An on/off setting with one value per extruder no longer turns off in Spoolman.** Presets with several values for such a setting, such as pressure advance on a printer with several nozzles, could be saved to Spoolman as "off" for every spool. They now stay as they are in the preset.
+- **Clearing a setting in OrcaSlicer clears it in Spoolman 0.26 and newer too.** Spoolman kept the old value, and the next sync brought it back. Settings with one value per nozzle type still stay in the preset you edit.
+
+## 0.2.3 - 2026-12-24
+
+Saving a preset no longer turns settings off in Spoolman. **Please check three settings after updating**, see below.
+
+### Fixed
+
+- **Saving a preset no longer writes "off" for settings you didn't touch.** Many OrcaSlicer profiles, including its Generic ones, hold one value per nozzle type. With those, versions 0.1.0 to 0.2.2 turned off pressure advance, wipe while retracting and retract on layer change in Spoolman whenever you saved any change, and the next sync gave that to the filament's other spools.
+- **You now see when an edit stays in one preset.** With these profiles, settings such as flow ratio, pressure advance and nozzle temperature never went to Spoolman when you edited them in OrcaSlicer, and nothing said so. They still don't, because Spoolman holds one value for all nozzle types, but the plugin tells you. To share such a setting, set it in Spoolman.
+
+### Check these three settings after updating
+
+An earlier version may have turned them off in Spoolman, and the plugin can't tell that from an "off" you chose. In Spoolman, look at `Orca: Enable pressure advance`, `Orca: Wipe while retracting` and `Orca: Retract on layer change`:
+
+- **If you never set one of them on purpose,** delete that field in Spoolman (**Settings > Extra Fields > Filaments**). **This removes its value from every filament.** Then run **Sync Spoolman**: the plugin adds the field again, empty, and OrcaSlicer's own value applies.
+- **If you did set it for some filaments,** don't delete the field. Correct the checkbox on each filament, then run **Sync Spoolman**.
+
+Restart OrcaSlicer when the sync asks for it.
+
+**A preset you edited keeps its own value.** To make it follow Spoolman again, run **Sync Spoolman** first and restart OrcaSlicer, then set Spoolman's value for every nozzle type in that preset and save it.
+
+**Update:** download `spoolman_for_orcaslicer.py` below and install it in OrcaSlicer under **Plugins**, replacing the old one, then run **Sync Spoolman**. Your settings and presets stay.
 
 ## 0.2.2 - 2026-12-24
 

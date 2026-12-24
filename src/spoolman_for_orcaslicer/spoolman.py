@@ -215,8 +215,9 @@ class Spoolman:
     def set_filament_extra(self, filament_id: int, extra: dict[str, str | None]) -> None:
         """Set extra fields of a filament; None clears one. The others are kept.
 
-        Spoolman up to 0.23 replaces a filament's whole `extra` on PATCH, so the patch carries
-        every field: the current ones with these changes applied.
+        Spoolman up to 0.25 replaces a filament's whole `extra` on PATCH, so the patch carries
+        every field: the current ones with these changes applied. Newer releases merge it: a field
+        left out stays, and null clears it, which the older ones refuse. The answer tells them apart.
         """
         path = f"/api/v1/filament/{int(filament_id)}"
         filament = self.request("GET", path)
@@ -228,4 +229,8 @@ class Spoolman:
                 current.pop(key, None)
             else:
                 current[key] = value
-        self.request("PATCH", path, {"extra": current})
+        answer = self.request("PATCH", path, {"extra": current})
+        after = answer.get("extra") if isinstance(answer, dict) else None
+        left = [key for key, value in extra.items() if value is None and key in (after or {})]
+        if left:
+            self.request("PATCH", path, {"extra": dict.fromkeys(left)})

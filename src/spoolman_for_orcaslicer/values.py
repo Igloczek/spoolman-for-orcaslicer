@@ -7,6 +7,11 @@ import re
 import sys
 from typing import Any
 
+BOOLEANS = {
+    **dict.fromkeys(("1", "1.0", "true", "yes", "on"), True),
+    **dict.fromkeys(("0", "0.0", "false", "no", "off"), False),
+}
+
 
 def is_finite(value: Any) -> bool:
     """A number that fits a float: not NaN, not infinite, not an integer of 400 digits."""
@@ -46,14 +51,37 @@ def canonical(value: Any) -> Any:
         return text
 
 
+def per_variant(value: Any, text: bool = False) -> list:
+    """The values of a setting, one per extruder variant (nozzle type): a saved preset has them as a list,
+    a system profile as "0.98,0.98", or '"a";"b"' for text."""
+    if isinstance(value, str):
+        stripped = value.strip()
+        if re.fullmatch(r'"(?:[^"\\]|\\.)*"(?:;"(?:[^"\\]|\\.)*")+', stripped, re.DOTALL):
+            value = re.findall(r'"(?:[^"\\]|\\.)*"', stripped, re.DOTALL)
+        elif not text:
+            value = value.split(",")
+    return [canonical(v) for v in value] if isinstance(value, list) else [canonical(value)]
+
+
+def same_setting(one: Any, other: Any, text: bool = False) -> bool:
+    """Whether two values of a setting are the same for every extruder variant. OrcaSlicer takes a single
+    value for all of them."""
+    a, b = per_variant(one, text), per_variant(other, text)
+    if len(a) == 1 and b:
+        a *= len(b)
+    elif len(b) == 1 and a:
+        b *= len(a)
+    return a == b
+
+
 def encode_extra(field_def: dict, value: Any) -> str | None:
-    """A profile value as a Spoolman extra field of that field's type; None when it doesn't fit."""
+    """A profile value as a Spoolman extra field of that field's type; None when it doesn't fit. Spoolman
+    holds one value, so a value for each extruder variant doesn't."""
     kind = field_def.get("field_type")
-    if isinstance(value, list) and kind == "text" and len(value) != 1:
-        return json.dumps(json.dumps(value, separators=(",", ":")))
-    if isinstance(value, list) and len(value) != 1:
-        return None  # one value per extruder variant: no single value stands for them
-    value = canonical(value)
+    values = per_variant(value, text=kind == "text")
+    if len(values) != 1:
+        return None
+    value = values[0]
     if isinstance(value, str) and value.strip().endswith("%") and kind in ("integer", "float"):
         value = canonical(value.strip()[:-1])
     if value in (None, "", "nil"):
@@ -66,7 +94,9 @@ def encode_extra(field_def: dict, value: Any) -> str | None:
             if not is_finite(value):
                 return None
         elif kind == "boolean":
-            value = str(value).strip().lower() in ("1", "1.0", "true", "yes", "on")
+            value = BOOLEANS.get(str(value).strip().lower())
+            if value is None:
+                return None
         elif kind == "choice":
             if str(value) not in (field_def.get("choices") or []):
                 return None
