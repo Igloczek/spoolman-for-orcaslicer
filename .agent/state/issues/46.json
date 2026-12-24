@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "repo": "Igloczek/spoolman-for-orcaslicer",
+  "issue": 46,
+  "title": "Three places in the repo state the cause of the Windows tab error (#38) as confirmed, though it was only reproduced in a Chromium model.",
+  "kind": "issue",
+  "reporter": "Igloczek",
+  "affectedUsers": [],
+  "owner": null,
+  "resolution": "fix",
+  "problem": "Three places in the repo state the cause of the Windows tab error (#38) as confirmed, though it was only reproduced in a Chromium model.",
+  "acceptance": "After #38 merges, the note, the docstring and the test comment call the cause likely, or confirmed with a link to the Windows check.",
+  "items": [
+    {
+      "id": "original",
+      "summary": "Three places in the repo state the cause of the Windows tab error (#38) as confirmed, though it was only reproduced in a Chromium model.",
+      "status": "open"
+    }
+  ],
+  "positions": [],
+  "flags": [],
+  "comments": [],
+  "closed": null,
+  "history": [
+    {
+      "at": "2026-12-24T20:33:43Z",
+      "by": "Chief of staff",
+      "action": "init"
+    }
+  ]
+}
