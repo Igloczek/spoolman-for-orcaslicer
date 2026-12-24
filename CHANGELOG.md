@@ -2,6 +2,12 @@
 
 All notable changes are documented here. This project follows Semantic Versioning.
 
+## Unreleased
+
+### Fixed
+
+- **The Spoolman tab no longer shows "500 Internal Error".** Spoolman now opens as the tab's page instead of inside a frame. An address with `user:password@` still uses a frame.
+
 ## 0.2.2 - 2026-12-24
 
 Booking trouble no longer gets in the way of a print, and you now see the plugin's notifications.

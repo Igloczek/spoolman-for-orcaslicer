@@ -27,7 +27,12 @@ def spoolman_tab_html(url: str) -> str:
         else ""
     )
     body = (
-        f'{note}<iframe src="{escape(shown, quote=True)}" allow="clipboard-write"></iframe>'
+        # Spoolman is opened as the page itself, not in a frame: a framed page may get no storage in
+        # OrcaSlicer's web view, and Spoolman then shows "500 Internal Error".
+        f'<meta http-equiv="refresh" content="0;url={escape(shown, quote=True)}">'
+        f'<p><a href="{escape(shown, quote=True)}">Open Spoolman</a></p>'
+        if shown and shown == url
+        else f'{note}<iframe src="{escape(shown, quote=True)}" allow="clipboard-write"></iframe>'
         if shown
         else f"<p>{escape(problem)} Change it in Spoolman Settings (Space, then type Spoolman).</p>"
         if problem
