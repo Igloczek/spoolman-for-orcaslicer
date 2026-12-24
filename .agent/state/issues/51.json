@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "repo": "Igloczek/spoolman-for-orcaslicer",
+  "issue": 51,
+  "title": "Saving a preset of your own that replaced a plugin preset under the same name sends its settings to Spoolman.",
+  "kind": "issue",
+  "reporter": "Igloczek",
+  "affectedUsers": [],
+  "owner": null,
+  "resolution": "fix",
+  "problem": "Saving a preset of your own that replaced a plugin preset under the same name sends its settings to Spoolman.",
+  "acceptance": "A test that fails on 0.2.4: saving a preset the plugin did not write sends nothing to Spoolman, also when its name matches a plugin preset.",
+  "items": [
+    {
+      "id": "original",
+      "summary": "Saving a preset of your own that replaced a plugin preset under the same name sends its settings to Spoolman.",
+      "status": "open"
+    }
+  ],
+  "positions": [],
+  "flags": [],
+  "comments": [],
+  "closed": null,
+  "history": [
+    {
+      "at": "2026-12-24T21:32:06Z",
+      "by": "Chief of staff",
+      "action": "init"
+    }
+  ]
+}
