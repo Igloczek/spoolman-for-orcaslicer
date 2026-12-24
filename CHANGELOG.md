@@ -2,6 +2,12 @@
 
 All notable changes are documented here. This project follows Semantic Versioning.
 
+## Unreleased
+
+### Fixed
+
+- **Clearing a setting in OrcaSlicer clears it in Spoolman 0.26 and newer too.** Spoolman kept the old value, and the next sync brought it back. Settings with one value per nozzle type still stay in the preset you edit.
+
 ## 0.2.3 - 2026-12-24
 
 Saving a preset no longer turns settings off in Spoolman. **Please check three settings after updating**, see below.
