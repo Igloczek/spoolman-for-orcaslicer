@@ -8,11 +8,22 @@ All notable changes are documented here. This project follows Semantic Versionin
 
 - **The Spoolman tab no longer shows "500 Internal Error".** This happened on Windows. Spoolman now opens as the tab's own page instead of inside a frame. Found and fixed by astranberg (#38).
 - **An address with `user:password@` works the same way.** The tab first shows a short note that it can't pass your login on, then opens Spoolman, which asks you to sign in.
-- **Clearing a setting in OrcaSlicer clears it in Spoolman 0.26 and newer too.** Spoolman kept the old value, and the next sync brought it back. Settings with one value per nozzle type still stay in the preset you edit.
 
 ### Changed
 
 - **After you change the Spoolman address, restart OrcaSlicer to see the new one in the Spoolman tab.** Reloading the tab now reloads the Spoolman page it shows. The plugin tells you when this is needed.
+
+## 0.2.4 - 2026-12-24
+
+Clearing a setting in OrcaSlicer now works with Spoolman 0.26 and newer.
+
+### Fixed
+
+- **A setting you clear in OrcaSlicer is cleared in Spoolman too.** Spoolman 0.26 and newer kept the old value, and the next sync brought it back. If that happened to you, clear the setting once more after updating. Checked with real Spoolman 0.23.1 and 0.27.1 servers, not inside OrcaSlicer. Settings with one value per nozzle type still stay in the preset you edit.
+
+**Coming from 0.2.2 or older?** Please also [check three settings](https://github.com/Igloczek/spoolman-for-orcaslicer/releases/tag/v0.2.3) that those versions may have turned off in Spoolman. Updating doesn't correct them.
+
+**Update:** download `spoolman_for_orcaslicer.py` below and install it in OrcaSlicer under **Plugins**, replacing the old one, then run **Sync Spoolman**. Your settings and presets stay.
 
 ## 0.2.3 - 2026-12-24
 
