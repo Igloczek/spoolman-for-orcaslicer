@@ -26,6 +26,17 @@
       "at": "2026-12-24T20:32:41Z",
       "by": "Chief of staff",
       "action": "init"
+    },
+    {
+      "at": "2026-12-24T20:32:45Z",
+      "by": "Chief of staff",
+      "action": "our own issue (Found by agents when the #37 test build was refused after playbook sync https://github.com/Igloczek/spoolman-for-orcaslicer/commit/96c52a3; no user reported it.)"
     }
-  ]
+  ],
+  "own": {
+    "at": "2026-12-24T20:32:45Z",
+    "by": "Chief of staff",
+    "evidence": "Found by agents when the #37 test build was refused after playbook sync https://github.com/Igloczek/spoolman-for-orcaslicer/commit/96c52a3; no user reported it.",
+    "reporterWas": "Igloczek"
+  }
 }
