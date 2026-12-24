@@ -13,7 +13,7 @@ Tune a filament's cooling once, and every spool of it gets the settings.
 
 ### Changed
 
-- **Your earlier edits to these settings are shared on the first sync.** Values you changed in OrcaSlicer are saved to Spoolman and apply to every spool of that filament, and to filaments with the same `Orca: Profile`. If two spools had different values, one of them wins: check those filaments after updating. Presets you never edited keep their values.
+- **Your earlier edits to these settings are shared on the first sync.** Values you changed in OrcaSlicer are saved to Spoolman and apply to every spool of that filament, and to filaments with the same `Orca: Profile`. If two spools had different values, one of them wins: check those filaments after updating. Presets you never edited send nothing to Spoolman, but they get the values you set on another spool of the same filament.
 
 ## 0.2.4 - 2026-12-24
 
