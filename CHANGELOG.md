@@ -2,6 +2,17 @@
 
 All notable changes are documented here. This project follows Semantic Versioning.
 
+## Unreleased
+
+### Fixed
+
+- **The Spoolman tab no longer shows "500 Internal Error".** This happened on Windows. Spoolman now opens as the tab's own page instead of inside a frame. Found and fixed by astranberg (#38).
+- **An address with `user:password@` works the same way.** The tab first shows a short note that it can't pass your login on, then opens Spoolman, which asks you to sign in.
+
+### Changed
+
+- **After you change the Spoolman address, restart OrcaSlicer to see the new one in the Spoolman tab.** Reloading the tab now reloads the Spoolman page it shows. The plugin tells you when this is needed.
+
 ## 0.2.4 - 2026-12-24
 
 Clearing a setting in OrcaSlicer now works with Spoolman 0.26 and newer.
