@@ -41,6 +41,12 @@
       "by": "workflow:4ed7872afbe837023a76f94f268242e3",
       "text": "The need is accepted and the settings list is agreed. The change carries cooling, overhang and internal bridge fan, shrinkage, adaptive pressure advance, and softening and recommended nozzle temperatures, and adds the switches and counterparts they need: force cooling for overhangs and bridges, slow down for layer cooling, min print speed, full fan speed at layer and Z shrinkage. Air filtration and exhaust fan (5 settings) and multi-tool ramming (3 settings) are deferred, not refused: every field shows for every user and cannot be taken back cleanly, system profiles already set them, and they need specific printer hardware. To add them we need to know which printer the author uses and which of these values they change from the system profile.",
       "evidence": "The settings do not sync on main: the whole-sync test fails there and passes on the build branch at b674a95, where scripts/verify (272 tests on the package and on the built plugin) and the guard pass. That branch adds 20 settings: 15 of the 23 proposed plus 5 companions; 8 are deferred. In a simulation, moving from the pull request's version to this list returned synced exhaust and ramming values to the system profile's values in the presets, while Spoolman kept them. No live OrcaSlicer result yet. The recorded acceptance still includes the 8 deferred settings, so this build alone cannot fully meet it."
+    },
+    {
+      "at": "2026-12-24T10:00:31Z",
+      "by": "workflow:ef03c6a479c13ef563b790151513eb6a",
+      "text": "The need is accepted and the settings list is agreed. The change carries cooling, overhang and internal bridge fan, shrinkage, adaptive pressure advance, and softening and recommended nozzle temperatures, and adds the switches and counterparts they need: force cooling for overhangs and bridges, slow down for layer cooling, min print speed, full fan speed at layer and Z shrinkage. Air filtration and exhaust fan (5 settings) and multi-tool ramming (3 settings) are deferred, not refused: every field shows for every user and cannot be taken back cleanly, system profiles already set them, and they need specific printer hardware. To add them we need to know which printer the author uses and which of these values they change from the system profile.",
+      "evidence": "In OrcaSlicer 2.5.4, 6 of the 20 agreed settings hold one value per nozzle type: 4 for adaptive pressure advance and 2 for recommended nozzle temperatures. In a simulation with the build branch at b674a95, values set in Spoolman for these 6 reach both spools' presets, but edits saved in OrcaSlicer as one value per nozzle type do not sync correctly. scripts/verify passes there (272 tests), but its whole-sync test covers single values only. No test build exists and we have no live OrcaSlicer result for these settings. The recorded acceptance still includes the 8 deferred settings, so the planned build can meet it only in part; this has to be reconciled with the author."
     }
   ],
   "flags": [],
@@ -81,6 +87,11 @@
       "at": "2026-12-24T09:58:05Z",
       "by": "workflow:ef03c6a479c13ef563b790151513eb6a",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-24T10:00:31Z",
+      "by": "workflow:ef03c6a479c13ef563b790151513eb6a",
+      "action": "position"
     }
   ]
 }
