@@ -123,6 +123,17 @@
       "at": "2026-12-24T14:33:12Z",
       "by": "workflow:5cdb42dcabf9ff0fc24665c7c85b0e77",
       "action": "position"
+    },
+    {
+      "at": "2026-12-24T14:34:29Z",
+      "by": "workflow:5cdb42dcabf9ff0fc24665c7c85b0e77",
+      "action": "about to post post"
     }
-  ]
+  ],
+  "pending": {
+    "5cdb42dcabf9ff0fc24665c7c85b0e77:post": {
+      "hash": "3b618fc808983840",
+      "at": "2026-12-24T14:34:28Z"
+    }
+  }
 }
