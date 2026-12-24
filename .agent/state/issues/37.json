@@ -47,6 +47,14 @@
       "by": "workflow:ef03c6a479c13ef563b790151513eb6a",
       "text": "The need is accepted and the settings list is agreed. The change carries cooling, overhang and internal bridge fan, shrinkage, adaptive pressure advance, and softening and recommended nozzle temperatures, and adds the switches and counterparts they need: force cooling for overhangs and bridges, slow down for layer cooling, min print speed, full fan speed at layer and Z shrinkage. Air filtration and exhaust fan (5 settings) and multi-tool ramming (3 settings) are deferred, not refused: every field shows for every user and cannot be taken back cleanly, system profiles already set them, and they need specific printer hardware. To add them we need to know which printer the author uses and which of these values they change from the system profile.",
       "evidence": "In OrcaSlicer 2.5.4, 6 of the 20 agreed settings hold one value per nozzle type: 4 for adaptive pressure advance and 2 for recommended nozzle temperatures. In a simulation with the build branch at b674a95, values set in Spoolman for these 6 reach both spools' presets, but edits saved in OrcaSlicer as one value per nozzle type do not sync correctly. scripts/verify passes there (272 tests), but its whole-sync test covers single values only. No test build exists and we have no live OrcaSlicer result for these settings. The recorded acceptance still includes the 8 deferred settings, so the planned build can meet it only in part; this has to be reconciled with the author."
+    },
+    {
+      "at": "2026-12-24T14:29:15Z",
+      "by": "build-37",
+      "text": "The need is accepted and the settings list is agreed. The work continues in the author's own pull request: we add our commits to their branch, with no replacement pull request. Of the 23 settings proposed, 15 are accepted: cooling (no cooling for the first layers, keep fan always on, fan and slow-down layer time), overhang and internal bridge fan, XY shrinkage, adaptive pressure advance, and softening and recommended nozzle temperatures. 8 are deferred, not refused: air filtration and exhaust fan (5) and multi-tool ramming (3), because every field shows for every user and cannot be taken back cleanly, system profiles already set them, and they need specific printer hardware. To add them we need to know which printer the author uses and which of these values they change from the system profile. On their branch we will merge main, remove those 8, add the 5 settings the accepted ones need (force cooling for overhangs and bridges, slow down for layer cooling, min print speed, full fan speed at layer, Z shrinkage), make some field names clearer, accept a shrinkage value typed with a percent sign, and add tests for a whole sync and for the upgrade.",
+      "evidence": "Council record: .agent/decisions/2026-12-24-which-filament-settings-sync.md on our branch at b674a95 (not pushed yet). The author's head is still f29509b and allows maintainer edits; it conflicts with main. Adaptive pressure advance and the recommended nozzle temperatures hold one value per nozzle type in many OrcaSlicer profiles: values set in Spoolman reach the presets, but edits made in OrcaSlicer reach Spoolman only with the separate change in draft #42. No test build exists.",
+      "newEvidence": "The maintainer decided on 2026-12-24 that we work in the contributor's own pull request instead of a replacement. The on/off value bug found in review shipped separately in 0.2.3 (#41).",
+      "replaces": "The need is accepted and the settings list is agreed. The change carries cooling, overhang and internal bridge fan, shrinkage, adaptive pressure advance, and softening and recommended nozzle temperatures, and adds the switches and counterparts they need: force cooling for overhangs and bridges, slow down for layer cooling, min print speed, full fan speed at layer and Z shrinkage. Air filtration and exhaust fan (5 settings) and multi-tool ramming (3 settings) are deferred, not refused: every field shows for every user and cannot be taken back cleanly, system profiles already set them, and they need specific printer hardware. To add them we need to know which printer the author uses and which of these values they change from the system profile."
     }
   ],
   "flags": [],
@@ -91,6 +99,11 @@
     {
       "at": "2026-12-24T10:00:31Z",
       "by": "workflow:ef03c6a479c13ef563b790151513eb6a",
+      "action": "position"
+    },
+    {
+      "at": "2026-12-24T14:29:15Z",
+      "by": "build-37",
       "action": "position"
     }
   ]
