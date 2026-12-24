@@ -1,7 +1,7 @@
 import unittest
 
 from spoolman_for_orcaslicer.config import CHOICES, PERCENTS
-from spoolman_for_orcaslicer.values import canonical, encode_extra
+from spoolman_for_orcaslicer.values import canonical, decode_extra, encode_extra
 
 
 class CoolingSettingsTest(unittest.TestCase):
@@ -13,3 +13,8 @@ class CoolingSettingsTest(unittest.TestCase):
         definition = {"field_type": "choice", "choices": CHOICES["overhang_fan_threshold"]}
         self.assertEqual(canonical(["50%"]), "50%")
         self.assertEqual(encode_extra(definition, ["50%"]), '"50%"')
+
+    def test_adaptive_pa_model_keeps_its_lines(self):
+        model = "0.070,3.54,1000\n0.055,7.78,2000"
+        stored = encode_extra({"field_type": "text"}, [model])
+        self.assertEqual(canonical(decode_extra(stored)), model)

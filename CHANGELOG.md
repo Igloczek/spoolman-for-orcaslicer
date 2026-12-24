@@ -7,6 +7,7 @@ All notable changes are documented here. This project follows Semantic Versionin
 ### Added
 
 - **More cooling settings and shrinkage sync.** No cooling for the first layers, keep fan always on, fan and slow-down layer time, overhang fan speed and threshold, internal bridge fan speed and XY shrinkage now have `Orca: …` fields in Spoolman.
+- **Adaptive pressure advance, exhaust fan, temperature limits and multi-tool ramming sync too.**
 
 ## 0.2.2 - 2026-12-24
 
