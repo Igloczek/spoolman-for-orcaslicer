@@ -18,7 +18,20 @@
     {
       "id": "original",
       "summary": "Filament settings the plugin does not sync have to be set by hand on every spool preset: no cooling for the first layers, keep fan always on, fan and slow-down layer time, overhang fan speed and threshold, internal bridge fan speed, XY shrinkage, adaptive pressure advance, air filtration and exhaust fan, softening and recommended nozzle temperatures, multi-tool ramming. Explicit request: review and merge the pull request that adds them to the synced settings (G-code settings stay excluded).",
-      "status": "open"
+      "status": "fix-in-build",
+      "evidence": {
+        "at": "2026-12-24T21:31:58Z",
+        "by": "build-37",
+        "version": "0.3.0-alpha.37.1"
+      },
+      "log": [
+        {
+          "status": "fix-in-build",
+          "at": "2026-12-24T21:31:58Z",
+          "by": "build-37",
+          "version": "0.3.0-alpha.37.1"
+        }
+      ]
     }
   ],
   "positions": [
@@ -139,6 +152,11 @@
       "at": "2026-12-24T14:34:32Z",
       "by": "workflow:5cdb42dcabf9ff0fc24665c7c85b0e77",
       "action": "post"
+    },
+    {
+      "at": "2026-12-24T21:31:58Z",
+      "by": "build-37",
+      "action": "item set original"
     }
   ],
   "pending": {
