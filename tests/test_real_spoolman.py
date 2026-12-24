@@ -37,6 +37,8 @@ class RealSpoolman(unittest.TestCase):
                 # One preset per active spool; the archived one gets none.
                 self.assertEqual(len(outcome["created"]), sum(not archived for *_, archived in SEED["spools"]))
                 self.assertEqual(outcome["second"], {"created": [], "updated": [], "pushed": []})
+                self.assertEqual(outcome["third"]["pushed"], [])
+                self.assertEqual(outcome["preset"]["filament_z_hop"], "nil")
                 self.assertEqual([[tool, ours] for tool, ours, _ in outcome["booked"]], [[0, True], [1, False]])
 
     def test_real_spoolman_kept_other_fields_and_booked(self):
@@ -47,6 +49,8 @@ class RealSpoolman(unittest.TestCase):
                 # Spoolman 0.23 replaces `extra` on PATCH: the field another tool wrote must survive.
                 self.assertEqual(after["filament"]["other_tool"], '"keep me"')
                 self.assertEqual(after["filament"]["orca_filament_flow_ratio"], "0.95")
+                # Set, then cleared in OrcaSlicer: gone, whether this release replaces or merges `extra`.
+                self.assertNotIn("orca_filament_z_hop", after["filament"])
                 seeded = {str(i + 1): grams for i, (_, grams, archived) in enumerate(SEED["spools"]) if not archived}
                 booked = {str(i + 1): g for i, (_, _, g) in enumerate(recording["outcome"]["booked"])}
                 for sid, grams in seeded.items():

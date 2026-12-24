@@ -8,6 +8,7 @@ All notable changes are documented here. This project follows Semantic Versionin
 
 - **The Spoolman tab no longer shows "500 Internal Error".** This happened on Windows. Spoolman now opens as the tab's own page instead of inside a frame. Found and fixed by astranberg (#38).
 - **An address with `user:password@` works the same way.** The tab first shows a short note that it can't pass your login on, then opens Spoolman, which asks you to sign in.
+- **Clearing a setting in OrcaSlicer clears it in Spoolman 0.26 and newer too.** Spoolman kept the old value, and the next sync brought it back. Settings with one value per nozzle type still stay in the preset you edit.
 
 ### Changed
 
