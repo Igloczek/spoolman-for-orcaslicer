@@ -178,7 +178,9 @@ cost (price ÷ weight), nozzle and bed temperature.
 
 From extra fields the plugin adds to Spoolman filaments (all named
 `Orca: …`): flow ratio, max volumetric speed, pressure advance, nozzle and
-plate temperatures per plate type, fan speeds, notes, and the whole
+plate temperatures per plate type, fan speeds (including overhang and internal
+bridge), the cooling settings (no-cooling layers, keep fan always on, fan and
+slow-down layer time), XY shrinkage, notes, and the whole
 retraction group: length, speed, deretraction speed, travel threshold,
 retract on layer change, extra length on restart, wipe, wipe distance,
 retract amount before wipe, z-hop height and type, lift above/below and

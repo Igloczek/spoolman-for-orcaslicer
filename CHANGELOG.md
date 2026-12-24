@@ -2,6 +2,12 @@
 
 All notable changes are documented here. This project follows Semantic Versioning.
 
+## Unreleased
+
+### Added
+
+- **More cooling settings and shrinkage sync.** No cooling for the first layers, keep fan always on, fan and slow-down layer time, overhang fan speed and threshold, internal bridge fan speed and XY shrinkage now have `Orca: …` fields in Spoolman.
+
 ## 0.2.2 - 2026-12-24
 
 Booking trouble no longer gets in the way of a print, and you now see the plugin's notifications.

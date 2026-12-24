@@ -68,6 +68,14 @@ SYNCED: dict[str, tuple[str, str, str | None]] = {
     "filament_retract_lift_enforce": ("Z-hop on surfaces", "choice", None),
     "fan_min_speed": ("Fan min speed", "integer", "%"),
     "fan_max_speed": ("Fan max speed", "integer", "%"),
+    "close_fan_the_first_x_layers": ("No cooling for the first layers", "integer", None),
+    "reduce_fan_stop_start_freq": ("Keep fan always on", "boolean", None),
+    "fan_cooling_layer_time": ("Fan layer time", "float", "s"),
+    "slow_down_layer_time": ("Slow-down layer time", "float", "s"),
+    "overhang_fan_speed": ("Overhang fan speed", "integer", "%"),
+    "overhang_fan_threshold": ("Overhang fan threshold", "choice", None),
+    "internal_bridge_fan_speed": ("Internal bridge fan speed", "integer", "%"),
+    "filament_shrink": ("Shrinkage (XY)", "float", "%"),
     "filament_density": ("Density", "float", "g/cm³"),
     "filament_diameter": ("Diameter", "float", "mm"),
     "filament_cost": ("Cost", "float", "per kg"),
@@ -77,9 +85,10 @@ SYNCED: dict[str, tuple[str, str, str | None]] = {
 CHOICES = {
     "filament_z_hop_types": ["Auto Lift", "Normal Lift", "Slope Lift", "Spiral Lift"],
     "filament_retract_lift_enforce": ["All Surfaces", "Top Only", "Bottom Only", "Top and Bottom"],
+    "overhang_fan_threshold": ["0%", "10%", "25%", "50%", "75%", "95%"],
 }
 # Settings OrcaSlicer writes as a percentage ("70%"); Spoolman keeps the number.
-PERCENTS = {"filament_retract_before_wipe"}
+PERCENTS = {"filament_retract_before_wipe", "filament_shrink"}
 PLATE_TEMPS = [k for k in SYNCED if k.endswith(("plate_temp", "plate_temp_initial_layer"))]
 
 # Keys of a system profile that describe that profile, not the filament.
