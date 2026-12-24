@@ -26,6 +26,14 @@
       "by": "workflow:78dcfd12677aae9097f3da8be116b66f",
       "text": "The need behind this pull request is real and in scope: these filament settings do not sync today and must be set by hand on every spool preset. The implementation passed our checks. Because the synced settings list is public API, the exact list and its effect on existing presets need council agreement before the work is carried forward, tested by the author in a test build and merged.",
       "evidence": "At f29509b: scripts/verify and the guard pass; all 23 keys exist with matching types in OrcaSlicer 2.5.0, 2.5.4 and main; all 23 values round-trip through Spoolman 0.23.1 and 0.27.1. Open for the council: enable_overhang_bridge_fan and related cooling keys are not in the list, Spoolman would get 62 plugin fields instead of 39, and in a simulated upgrade a value edited earlier on one spool's preset spread to the filament's other spool. No live OrcaSlicer run by us yet."
+    },
+    {
+      "at": "2026-12-24T09:35:22Z",
+      "by": "build-37",
+      "text": "The need is accepted and the settings list is agreed. The change carries cooling, overhang and internal bridge fan, shrinkage, adaptive pressure advance, and softening and recommended nozzle temperatures, and adds the switches and counterparts they need: force cooling for overhangs and bridges, slow down for layer cooling, min print speed, full fan speed at layer and Z shrinkage. Air filtration and exhaust fan (5 settings) and multi-tool ramming (3 settings) are deferred, not refused: every field shows for every user and cannot be taken back cleanly, system profiles already set them, and they need specific printer hardware. To add them we need to know which printer the author uses and which of these values they change from the system profile.",
+      "evidence": "Checked against OrcaSlicer v2.5.0, v2.5.4 and main sources and its shipped filament profiles; the overhang fan values only apply with enable_overhang_bridge_fan on. The first sync after the update shares values edited earlier on one spool with the filament's other spools; presets nobody edited push nothing. Tests: tests/test_cooling_settings.py on the build branch.",
+      "newEvidence": "The API council reviewed the full list, its field cost and the upgrade effect; it asked for 5 additions, deferred 8 keys and found an on/off value bug that the build fixes.",
+      "replaces": "The need behind this pull request is real and in scope: these filament settings do not sync today and must be set by hand on every spool preset. The implementation passed our checks. Because the synced settings list is public API, the exact list and its effect on existing presets need council agreement before the work is carried forward, tested by the author in a test build and merged."
     }
   ],
   "flags": [],
@@ -45,6 +53,11 @@
     {
       "at": "2026-12-24T09:26:10Z",
       "by": "workflow:78dcfd12677aae9097f3da8be116b66f",
+      "action": "position"
+    },
+    {
+      "at": "2026-12-24T09:35:22Z",
+      "by": "build-37",
       "action": "position"
     }
   ]
