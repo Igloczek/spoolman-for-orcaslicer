@@ -2,11 +2,17 @@
 
 All notable changes are documented here. This project follows Semantic Versioning.
 
-## Unreleased
+## 0.2.4 - 2026-12-24
+
+Clearing a setting in OrcaSlicer now works with Spoolman 0.26 and newer.
 
 ### Fixed
 
-- **Clearing a setting in OrcaSlicer clears it in Spoolman 0.26 and newer too.** Spoolman kept the old value, and the next sync brought it back. Settings with one value per nozzle type still stay in the preset you edit.
+- **A setting you clear in OrcaSlicer is cleared in Spoolman too.** Spoolman 0.26 and newer kept the old value, and the next sync brought it back. If that happened to you, clear the setting once more after updating. Checked with real Spoolman 0.23.1 and 0.27.1 servers, not inside OrcaSlicer. Settings with one value per nozzle type still stay in the preset you edit.
+
+**Coming from 0.2.2 or older?** Please also [check three settings](https://github.com/Igloczek/spoolman-for-orcaslicer/releases/tag/v0.2.3) that those versions may have turned off in Spoolman. Updating doesn't correct them.
+
+**Update:** download `spoolman_for_orcaslicer.py` below and install it in OrcaSlicer under **Plugins**, replacing the old one, then run **Sync Spoolman**. Your settings and presets stay.
 
 ## 0.2.3 - 2026-12-24
 
