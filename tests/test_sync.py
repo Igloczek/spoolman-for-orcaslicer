@@ -254,7 +254,9 @@ class Retraction(OrcaEdits):
                             "orca_filament_retraction_length": "0.8",
                         },
                     )
-                    self.assertFalse(self.syncer().sync().changed)
+                    report = self.syncer().sync()
+                    self.assertFalse(report.changed)
+                    self.assertEqual(report.pushed, [])
                     self.assertEqual(canonical(self.profile(self.NAME)["filament_z_hop"]), "nil")
 
     def test_push_keeps_the_other_extra_fields(self):
