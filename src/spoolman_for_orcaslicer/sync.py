@@ -9,7 +9,7 @@ from pathlib import Path
 
 from .catalog import Catalog
 from .config import EXTRA_PREFIX, SYNCED
-from .edits import Edits, equal, opened, remember, take_edits, with_own_values
+from .edits import Edits, equal, in_old_memory, opened, remember, take_edits, with_own_values
 from .files import read_json, read_own_json, write_json
 from .log import log
 from .naming import Target, targets_for
@@ -322,8 +322,12 @@ class Syncer:
                 **{k: saved[k] for k in SYNCED if EXTRA_PREFIX + k in edits.extra and k not in entry["own"]},
             }
             # A sync may have changed the file since the save, so its memory counts, not only this file.
-            held = {k: v for k, v in in_memory.items() if k in SYNCED and k in entry["file"] and k in saved}
-            holds = {k: v for k, v in held.items() if not equal(k, v, entry["file"][k]) and not equal(k, v, saved[k])}
+            file = entry["file"]
+            holds = {
+                k: v
+                for k, v in in_memory.items()
+                if k in file and not equal(k, v, file[k]) and in_old_memory(entry, k, v, self.session)
+            }
             entry["sessions"][self.session] = {
                 "seen": time.time(),
                 "holds": {**holds, **{k: saved[k] for k in edits.restored}},

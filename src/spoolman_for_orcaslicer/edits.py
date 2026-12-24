@@ -109,16 +109,10 @@ def take_edits(
             file[key] = now
             if equal(key, now, built[key]):
                 continue
-            # The first look at a setting, after an update of the plugin: most differences can come from
-            # OrcaSlicer's old memory, and sending those would undo a change in Spoolman. Only values that
-            # differ per variant are surely the user's, and only without a value in Spoolman to undo. The
-            # others stay until Spoolman's value changes.
-            values = per_variant(now, is_text(key))
-            surely = key in profile and any(v != values[0] for v in values) and not equal(key, now, profile[key])
-            if not (surely and equal(key, built[key], profile[key])):
-                keep_unsent(key, now)
-                continue
-            base = built[key]
+            # The first look at a setting, after an update of the plugin: whether the user edited it or
+            # OrcaSlicer wrote it from old memory, and what Spoolman held then, is not known.
+            keep_unsent(key, now)
+            continue
         elif just_saved and session not in sessions:  # a window that opened or lost sight of it unnoticed
             keep_unsent(key, now)
             continue

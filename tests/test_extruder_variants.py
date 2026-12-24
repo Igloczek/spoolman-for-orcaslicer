@@ -4,6 +4,7 @@ The fixture is a preset file OrcaSlicer 2.5.4 wrote after only one setting, whic
 was changed: every other setting comes back as it was, but as a list.
 """
 
+import copy
 import json
 import random
 import time
@@ -163,7 +164,7 @@ class OrcaSlicer:
 
     def syncer(self):
         syncer = self.test.syncer()
-        syncer.session, syncer.in_memory = self.session, self.memory.get
+        syncer.session, syncer.in_memory = self.session, self.in_memory
         return syncer
 
     def sync(self):
@@ -178,6 +179,9 @@ class OrcaSlicer:
                 value = value if isinstance(value, list) else value.split(",")
                 preset[key] = value * SIX if len(value) == 1 else value
             self.memory[path.stem] = preset
+
+    def in_memory(self, name):
+        return copy.deepcopy(self.memory.get(name))
 
     def edit(self, name, key, value, *variants):
         values = self.memory[name][key]
@@ -201,7 +205,7 @@ class VariantEdits(VariantsBase):
     def syncer(self):
         syncer = super().syncer()
         if self.orca:
-            syncer.session, syncer.in_memory = self.orca.session, self.orca.memory.get
+            syncer.session, syncer.in_memory = self.orca.session, self.orca.in_memory
         return syncer
 
     def in_spoolman(self, key=FLOW):
@@ -400,7 +404,7 @@ class VariantEdits(VariantsBase):
     def test_the_first_sync_after_an_earlier_version(self):
         old = ["0.93"] * SIX
         for saved, spoolman, pushed in (
-            (["0.95", *["0.98"] * 5], None, "0.95"),  # an edit it never sent
+            (["0.95", *["0.98"] * 5], None, None),  # perhaps an edit, perhaps not
             (old, "0.91", "0.91"),  # may come from memory: Spoolman's value stays
             (["0.98"] * SIX, "0.91", "0.91"),
             (["0.95", *["0.98"] * 5], "0.91", "0.91"),
@@ -419,7 +423,7 @@ class VariantEdits(VariantsBase):
                     self.assertEqual(self.in_spoolman(), pushed)
                     self.assert_file(self.edited, saved)
                     self.orca.save(self.edited)
-                self.assert_file(self.sibling, pushed)
+                self.assert_file(self.sibling, pushed or "0.98")
 
     def test_an_upgraded_list_gives_way_to_the_next_change_in_spoolman(self):
         self.set_in_spoolman("0.93")
@@ -515,6 +519,14 @@ class VariantEdits(VariantsBase):
         with mock.patch.object(self.spoolman, "spools", spools):
             self.syncer().sync()
         self.syncer().push_saved(self.edited)
+        self.orca.save(self.edited)
+        self.assertEqual(self.in_spoolman(), "0.95")
+
+    def test_an_edit_saved_while_a_sync_writes_is_sent_by_the_next_save(self):
+        self.syncer().sync()
+        self.orca.edit(self.edited, FLOW, "0.95")
+        self.syncer().push_saved(self.edited)  # the file is still the sync's
+        self.assertEqual(self.spoolman.patches, [])
         self.orca.save(self.edited)
         self.assertEqual(self.in_spoolman(), "0.95")
 
