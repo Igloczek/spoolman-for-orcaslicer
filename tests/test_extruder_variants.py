@@ -105,6 +105,20 @@ class ExtruderVariants(Base):
 
         self.for_both_ways(check)
 
+    def test_an_edited_preset_takes_spoolmans_value_once_every_variant_has_it(self):
+        self.syncer().sync()
+        self.orca_saves(filament_flow_ratio=["0.95", *["0.98"] * 5])
+        for data in self.spoolman.data:
+            data["filament"]["extra"]["orca_filament_flow_ratio"] = "0.93"
+        self.syncer().sync()
+        self.assertEqual(self.profile(self.edited)["filament_flow_ratio"][0], "0.95")
+        self.orca_saves(filament_flow_ratio=["0.93"] * SIX)
+        self.assertEqual(self.syncer().sync().kept, [])
+        for data in self.spoolman.data:
+            data["filament"]["extra"]["orca_filament_flow_ratio"] = "0.91"
+        self.syncer().sync()
+        self.assertEqual(self.profile(self.edited)["filament_flow_ratio"], ["0.91"])
+
     def after_an_earlier_version(self):
         """What 0.2.2 left behind: Spoolman holds an "off" nobody chose."""
         for data in self.spoolman.data:
