@@ -20,7 +20,14 @@
       "status": "open"
     }
   ],
-  "positions": [],
+  "positions": [
+    {
+      "at": "2026-12-24T09:26:10Z",
+      "by": "workflow:78dcfd12677aae9097f3da8be116b66f",
+      "text": "The need behind this pull request is real and in scope: these filament settings do not sync today and must be set by hand on every spool preset. The implementation passed our checks. Because the synced settings list is public API, the exact list and its effect on existing presets need council agreement before the work is carried forward, tested by the author in a test build and merged.",
+      "evidence": "At f29509b: scripts/verify and the guard pass; all 23 keys exist with matching types in OrcaSlicer 2.5.0, 2.5.4 and main; all 23 values round-trip through Spoolman 0.23.1 and 0.27.1. Open for the council: enable_overhang_bridge_fan and related cooling keys are not in the list, Spoolman would get 62 plugin fields instead of 39, and in a simulated upgrade a value edited earlier on one spool's preset spread to the filament's other spool. No live OrcaSlicer run by us yet."
+    }
+  ],
   "flags": [],
   "comments": [],
   "closed": null,
@@ -34,6 +41,11 @@
       "at": "2026-12-24T09:22:02Z",
       "by": "workflow:78dcfd12677aae9097f3da8be116b66f",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-24T09:26:10Z",
+      "by": "workflow:78dcfd12677aae9097f3da8be116b66f",
+      "action": "position"
     }
   ]
 }
