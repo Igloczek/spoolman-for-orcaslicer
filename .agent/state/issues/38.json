@@ -48,6 +48,12 @@
       "evidence": "In a Chromium model of the Windows tab, the framed page showed \"500 Internal Error\" with Spoolman 0.27.0 and 0.27.1, also for addresses with a login; opened as the page itself, Spoolman loaded in all these cases. The pull request also records a live check on OrcaSlicer 2.5.4 on Linux, with and without a login. scripts/verify passes on c3fdf21, and three of its tests fail on main's code. The current branch has not been tried on Windows, and no test build exists yet.",
       "newEvidence": "On 2026-12-24 the maintainer decided to work in the contributor's own pull request instead of a replacement branch. Our additions, including the login-address coverage, are now on that branch, and the Linux check is done.",
       "replaces": "Accept the approach in PR #38: open Spoolman as the tab's own page instead of in a frame. Carry it forward on a branch in this repository with credit to the author, keep their pull request open, cover addresses with user:password as well, check the tab on Linux, and ship an alpha for the author to confirm on Windows before merging."
+    },
+    {
+      "at": "2026-12-24T19:32:57Z",
+      "by": "workflow:ecebba8996efcd06a736661a3f2f7af1",
+      "text": "Accept the approach in PR #38: open Spoolman as the tab's own page instead of in a frame. Work in astranberg's own pull request, keeping their commit, cover addresses with user:password as well, and ship an alpha for the author to confirm on Windows before merging.",
+      "evidence": "The test build v0.2.5-alpha.38.1 is published from the pull request's reviewed head 885779f. Its file matches a local build of that commit except for the version line, and scripts/verify passes. Three tests fail on main's code and pass here, but they check the missing frame and the restart notice, not the 500 error itself. The build has not been confirmed on Windows, so the pull request stays unmerged until astranberg tests it there."
     }
   ],
   "flags": [],
@@ -109,6 +115,11 @@
       "at": "2026-12-24T19:30:18Z",
       "by": "workflow:ecebba8996efcd06a736661a3f2f7af1",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-24T19:32:57Z",
+      "by": "workflow:ecebba8996efcd06a736661a3f2f7af1",
+      "action": "position"
     }
   ],
   "pending": {
