@@ -2,6 +2,20 @@
 
 All notable changes are documented here. This project follows Semantic Versioning.
 
+## 0.2.2 - 2026-12-24
+
+Booking trouble no longer gets in the way of a print, and you now see the plugin's notifications.
+
+### Fixed
+
+- **Notifications appear in OrcaSlicer.** The plugin's messages, such as what was booked to which spool, only reached the log.
+- **A booking problem no longer fails your export.** When Spoolman is unreachable or answers with something unexpected, the G-code is still exported or sent, and the reason is in the log.
+- **An estimate that stops halfway isn't booked twice.** Exporting the same G-code again books only what is still missing. If the plugin can't tell whether a spool was booked, it names the spool so you can check it in Spoolman.
+- **Presets with characters like `·` are saved the way OrcaSlicer reads them.** On Windows, names and settings with such characters could come out garbled. The first sync repairs existing presets and keeps your edits. Tested with a simulated Windows encoding, not on Windows itself.
+- **A login with `/`, `?` or `#` in the address gets a clear hint.** The plugin tells you which characters to percent-encode, and no error message shows your password.
+
+**Update:** download `spoolman_for_orcaslicer.py` below and install it in OrcaSlicer under **Plugins**, replacing the old one, then run **Sync Spoolman**. Your settings and presets stay.
+
 ## 0.2.1 - 2026-12-11
 
 Settings from Spoolman now really reach OrcaSlicer.
