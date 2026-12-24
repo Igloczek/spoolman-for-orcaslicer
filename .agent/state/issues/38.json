@@ -20,7 +20,14 @@
       "status": "open"
     }
   ],
-  "positions": [],
+  "positions": [
+    {
+      "at": "2026-12-24T09:26:41Z",
+      "by": "workflow:5097cd2b323efc1fb2663af8f7f5de98",
+      "text": "Accept the approach in PR #38: open Spoolman as the tab's own page instead of in a frame. Carry it forward on a branch in this repository with credit to the author, keep their pull request open, cover addresses with user:password as well, check the tab on Linux, and ship an alpha for the author to confirm on Windows before merging.",
+      "evidence": "In Chromium, the current framed page, loaded with an opaque origin as OrcaSlicer's Windows source indicates, was denied localStorage, and Spoolman 0.27.0 and 0.27.1 showed \"500 Internal Error\". With the pull request's page both versions loaded normally. scripts/verify and scripts/guard.py pass on 1d93c4e. A user:password address still showed the error in the same test. The real Windows web view (WebView2) and Linux/macOS WebKit were not tested."
+    }
+  ],
   "flags": [],
   "comments": [],
   "closed": null,
@@ -34,6 +41,11 @@
       "at": "2026-12-24T09:22:05Z",
       "by": "workflow:5097cd2b323efc1fb2663af8f7f5de98",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-24T09:26:41Z",
+      "by": "workflow:5097cd2b323efc1fb2663af8f7f5de98",
+      "action": "position"
     }
   ]
 }
