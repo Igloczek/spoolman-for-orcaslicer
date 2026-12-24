@@ -595,7 +595,7 @@ class VariantEdits(VariantsBase):
 
     def test_a_closed_orcaslicer_is_forgotten(self):
         self.syncer().sync()
-        with mock.patch("spoolman_for_orcaslicer.edits.time.time", return_value=time.time() + 31 * 86400):
+        with mock.patch("time.time", return_value=time.time() + 31 * 86400):
             self.orca.restart()
             self.syncer().sync()
         state = json.loads(self.state.read_text(encoding="utf-8"))
