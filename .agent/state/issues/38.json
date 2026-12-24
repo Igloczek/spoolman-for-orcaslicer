@@ -7,9 +7,9 @@
   "reporter": "astranberg",
   "affectedUsers": [],
   "owner": {
-    "name": "workflow:5733363ac6a1275a3e64695833dff0f5",
-    "since": "2026-12-24T14:34:48Z",
-    "from": "workflow:b51283367cdd331330e1e6d8b5d7c63f"
+    "name": "workflow:ecebba8996efcd06a736661a3f2f7af1",
+    "since": "2026-12-24T19:30:18Z",
+    "from": "workflow:5733363ac6a1275a3e64695833dff0f5"
   },
   "resolution": "fix",
   "problem": "On OrcaSlicer 2.5.4 on Windows, the Spoolman tab shows \"500 Internal Error\" instead of Spoolman (Spoolman 0.27.0). The author opened this pull request asking to merge a fix for it.",
@@ -104,6 +104,11 @@
       "at": "2026-12-24T19:29:20Z",
       "by": "Build #38",
       "action": "item set original"
+    },
+    {
+      "at": "2026-12-24T19:30:18Z",
+      "by": "workflow:ecebba8996efcd06a736661a3f2f7af1",
+      "action": "claim"
     }
   ],
   "pending": {
