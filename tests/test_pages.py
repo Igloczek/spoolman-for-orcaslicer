@@ -6,9 +6,11 @@ from spoolman_for_orcaslicer.pages import spoolman_tab_html
 
 
 class SpoolmanTab(unittest.TestCase):
-    def test_embeds_the_address(self):
+    def test_opens_the_address_without_a_frame(self):
         html = spoolman_tab_html("http://spoolman.test:7912")
-        self.assertIn('src="http://spoolman.test:7912"', html)
+        self.assertIn('content="0;url=http://spoolman.test:7912"', html)
+        self.assertIn('href="http://spoolman.test:7912"', html)
+        self.assertNotIn("<iframe", html)
         self.assertNotIn("password", html)
 
     def test_credentials_stay_out_of_the_page(self):
