@@ -54,6 +54,12 @@ class Values(unittest.TestCase):
                 self.assertIs(same_setting(one, other, text), same)
                 self.assertIs(same_setting(other, one, text), same)
 
+    def test_a_list_of_several_fits_no_other_field(self):
+        for kind in ("boolean", "integer", "float", "choice"):
+            for value in (["1", "1"], ["1", "0"], []):
+                with self.subTest(kind=kind, value=value):
+                    self.assertIsNone(encode_extra({"field_type": kind, "choices": ["1"]}, value))
+
     def test_value_that_does_not_fit_the_field_is_none(self):
         self.assertIsNone(encode_extra({"field_type": "choice", "choices": ["Normal Lift"]}, ["Spiral Lift"]))
         self.assertEqual(

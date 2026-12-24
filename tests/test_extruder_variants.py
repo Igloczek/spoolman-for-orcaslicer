@@ -1,18 +1,21 @@
 """Presets with one value per extruder variant (nozzle type), as OrcaSlicer's library profiles have them.
 
-The fixture is a preset file OrcaSlicer 2.5.4 wrote after only one setting, which has no Spoolman field,
-was changed: every other setting comes back as it was, but as a list.
+The fixture is a preset file OrcaSlicer 2.5.4 wrote after only one setting (UNSYNCED) was changed: every
+other setting comes back as it was, but as a list. The tests take that one off the synced settings.
 """
 
 import json
+from unittest import mock
 
 from spoolman_for_orcaslicer.catalog import Catalog
+from spoolman_for_orcaslicer.config import SYNCED
 from spoolman_for_orcaslicer.sync import Syncer
 
 from .helpers import Base, FakeSpoolman, filament, spool, system
 from .real_spoolman import FIXTURES
 
 ORCA = json.loads((FIXTURES / "orcaslicer-2.5.4-preset.json").read_text(encoding="utf-8"))
+UNSYNCED = "slow_down_layer_time"
 SIX = 6
 SWITCHES = ("enable_pressure_advance", "filament_wipe", "filament_retract_when_changing_layer")
 
@@ -22,6 +25,10 @@ class ExtruderVariants(Base):
 
     def setUp(self):
         super().setUp()
+        without = mock.patch.dict(SYNCED)
+        without.start()
+        self.addCleanup(without.stop)
+        SYNCED.pop(UNSYNCED, None)
         self.profile_values = dict(ORCA["profile"])
         self.spoolman = FakeSpoolman([])
         white = filament(1, "SUNLU", "PLA Matte White", "PLA")
@@ -69,7 +76,7 @@ class ExtruderVariants(Base):
             self.syncer().sync()
             self.assertEqual(self.spoolman.patches, [])
             self.assertEqual(self.profile(self.sibling), sibling)
-            self.assertEqual(self.profile(self.edited)["slow_down_layer_time"], ["12"])
+            self.assertEqual(self.profile(self.edited)[UNSYNCED], ["12"])
 
         self.for_both_ways(check)
 

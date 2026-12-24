@@ -68,6 +68,26 @@ SYNCED: dict[str, tuple[str, str, str | None]] = {
     "filament_retract_lift_enforce": ("Z-hop on surfaces", "choice", None),
     "fan_min_speed": ("Fan min speed", "integer", "%"),
     "fan_max_speed": ("Fan max speed", "integer", "%"),
+    "close_fan_the_first_x_layers": ("No cooling for the first layers", "integer", "layers"),
+    "full_fan_speed_layer": ("Full fan speed at layer", "integer", None),
+    "fan_cooling_layer_time": ("Layer time for min fan speed", "float", "s"),
+    "slow_down_layer_time": ("Layer time for max fan speed and slow-down", "float", "s"),
+    "reduce_fan_stop_start_freq": ("Keep fan always on", "boolean", None),
+    "slow_down_for_layer_cooling": ("Slow down for better layer cooling", "boolean", None),
+    "slow_down_min_speed": ("Min print speed when slowing down", "float", "mm/s"),
+    "enable_overhang_bridge_fan": ("Force cooling for overhangs and bridges", "boolean", None),
+    "overhang_fan_threshold": ("Overhang cooling threshold", "choice", None),
+    "overhang_fan_speed": ("Overhang and external bridge fan speed", "integer", "%"),
+    "internal_bridge_fan_speed": ("Internal bridge fan speed (-1 = as overhangs)", "integer", "%"),
+    "filament_shrink": ("Shrinkage XY (100 = none)", "float", "%"),
+    "filament_shrinkage_compensation_z": ("Shrinkage Z (100 = none)", "float", "%"),
+    "adaptive_pressure_advance": ("Enable adaptive pressure advance", "boolean", None),
+    "adaptive_pressure_advance_model": ("Adaptive pressure advance measurements (edit in OrcaSlicer)", "text", None),
+    "adaptive_pressure_advance_overhangs": ("Adaptive pressure advance within features", "boolean", None),
+    "adaptive_pressure_advance_bridges": ("Pressure advance for bridges (0 = as walls)", "float", None),
+    "temperature_vitrification": ("Softening temperature", "integer", "°C"),
+    "nozzle_temperature_range_low": ("Recommended nozzle temperature, min", "integer", "°C"),
+    "nozzle_temperature_range_high": ("Recommended nozzle temperature, max", "integer", "°C"),
     "filament_density": ("Density", "float", "g/cm³"),
     "filament_diameter": ("Diameter", "float", "mm"),
     "filament_cost": ("Cost", "float", "per kg"),
@@ -77,9 +97,10 @@ SYNCED: dict[str, tuple[str, str, str | None]] = {
 CHOICES = {
     "filament_z_hop_types": ["Auto Lift", "Normal Lift", "Slope Lift", "Spiral Lift"],
     "filament_retract_lift_enforce": ["All Surfaces", "Top Only", "Bottom Only", "Top and Bottom"],
+    "overhang_fan_threshold": ["0%", "10%", "25%", "50%", "75%", "95%"],
 }
 # Settings OrcaSlicer writes as a percentage ("70%"); Spoolman keeps the number.
-PERCENTS = {"filament_retract_before_wipe"}
+PERCENTS = {"filament_retract_before_wipe", "filament_shrink", "filament_shrinkage_compensation_z"}
 PLATE_TEMPS = [k for k in SYNCED if k.endswith(("plate_temp", "plate_temp_initial_layer"))]
 
 # Keys of a system profile that describe that profile, not the filament.
