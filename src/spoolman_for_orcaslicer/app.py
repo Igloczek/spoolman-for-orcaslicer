@@ -218,9 +218,9 @@ def push_saved(name: str) -> None:
             report = Plugin.syncer().push_saved(name)
             if report.pushed:
                 log("saved to Spoolman: " + "; ".join(report.pushed))
-            if report.kept and report.kept != Plugin.kept_told.get(name):
-                notify(f"{KEPT_NOTE}: " + "; ".join(report.kept))
-            Plugin.kept_told[name] = report.kept
+            told = report.kept == Plugin.kept_told.get(name) or not report.kept
+            if told or notify(f"{KEPT_NOTE}: " + "; ".join(report.kept)):
+                Plugin.kept_told[name] = report.kept
         except Exception as exc:
             log(f"saving {name!r} to Spoolman failed: {exc}")
             message(f"Couldn't save {name} to Spoolman:\n{exc}\n\nThe next sync tries again.", icon="warning")

@@ -72,11 +72,14 @@ def message(text: str, icon: str = "info") -> None:
         log(f"message failed: {exc}: {text}")
 
 
-def notify(text: str) -> None:
+def notify(text: str) -> bool:
+    """Show a notification; False when OrcaSlicer couldn't."""
     try:
         orca.host.ui.push_notification(orca.host.ui.NotificationLevel.RegularNotificationLevel, text)
     except Exception as exc:
         log(f"notification failed: {exc}: {text}")
+        return False
+    return True
 
 
 def event_name(event: Any) -> str:
