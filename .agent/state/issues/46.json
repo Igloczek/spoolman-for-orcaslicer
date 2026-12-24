@@ -26,6 +26,17 @@
       "at": "2026-12-24T20:33:43Z",
       "by": "Chief of staff",
       "action": "init"
+    },
+    {
+      "at": "2026-12-24T20:33:46Z",
+      "by": "Chief of staff",
+      "action": "our own issue (Found by agents in the CodeRabbit gate of #38 (https://github.com/Igloczek/spoolman-for-orcaslicer/pull/38); no user reported it.)"
     }
-  ]
+  ],
+  "own": {
+    "at": "2026-12-24T20:33:46Z",
+    "by": "Chief of staff",
+    "evidence": "Found by agents in the CodeRabbit gate of #38 (https://github.com/Igloczek/spoolman-for-orcaslicer/pull/38); no user reported it.",
+    "reporterWas": "Igloczek"
+  }
 }
