@@ -178,18 +178,30 @@ cost (price ÷ weight), nozzle and bed temperature.
 
 From extra fields the plugin adds to Spoolman filaments (all named
 `Orca: …`): flow ratio, max volumetric speed, pressure advance, nozzle and
-plate temperatures per plate type, fan speeds (including overhang and internal
-bridge), the cooling settings (no-cooling layers, keep fan always on, fan and
-slow-down layer time), XY shrinkage, adaptive pressure advance, air
-filtration and exhaust fan, softening and recommended nozzle temperatures,
-multi-tool ramming, notes, and the whole
-retraction group: length, speed, deretraction speed, travel threshold,
-retract on layer change, extra length on restart, wipe, wipe distance,
-retract amount before wipe, z-hop height and type, lift above/below and
-surfaces.
+plate temperatures per plate type, notes, and:
 
-Settings without a Spoolman field stay as you edit them in OrcaSlicer and a
-sync never overwrites them.
+- **Cooling:** min and max fan speed and their layer times, no cooling for
+  the first layers, full fan speed at layer, keep fan always on, slowing
+  down for layer cooling and its min print speed, and cooling for overhangs
+  and bridges (on or off, threshold, overhang and internal bridge fan speed).
+- **Shrinkage** in XY and Z, in percent as in OrcaSlicer: 99.6 for a part
+  that comes out 0.4% too small.
+- **Adaptive pressure advance**, with its measurements and the value for
+  bridges. Edit the measurements in OrcaSlicer: Spoolman's field has a
+  single line, and the table needs one line per measurement.
+- **Temperature limits:** softening temperature and the recommended nozzle
+  temperature range.
+- **Retraction:** length, speed, deretraction speed, travel threshold,
+  retract on layer change, extra length on restart, wipe, wipe distance,
+  retract amount before wipe, z-hop height and type, lift above/below and
+  surfaces.
+
+An empty field, and a checkbox you never touched, means "use the value of
+OrcaSlicer's profile", not zero or off.
+
+Settings not listed here stay as you edit them in each preset. An update
+that adds a setting to this list saves your edits to Spoolman and shares
+them between the spools of that filament.
 
 </details>
 

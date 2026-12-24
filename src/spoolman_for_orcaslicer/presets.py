@@ -61,7 +61,7 @@ def build_preset(catalog: Catalog, filament: dict, name: str, filament_id: str, 
             if any(str(v).strip('"') for v in value):
                 preset[setting] = [str(v) for v in value]
         elif not (isinstance(value, str) and value.strip('"') == ""):
-            put(setting, f"{as_setting(value)}%" if setting in PERCENTS else value)
+            put(setting, f"{as_setting(value).rstrip('%')}%" if setting in PERCENTS else value)
     preset.update(
         {
             "name": name,

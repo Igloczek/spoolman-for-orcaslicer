@@ -4,10 +4,20 @@ All notable changes are documented here. This project follows Semantic Versionin
 
 ## Unreleased
 
+Tune a filament's cooling once, and every spool of it gets the settings.
+
 ### Added
 
-- **More cooling settings and shrinkage sync.** No cooling for the first layers, keep fan always on, fan and slow-down layer time, overhang fan speed and threshold, internal bridge fan speed and XY shrinkage now have `Orca: …` fields in Spoolman.
-- **Adaptive pressure advance, exhaust fan, temperature limits and multi-tool ramming sync too.**
+- **More cooling settings sync.** No cooling for the first layers, full fan speed at layer, keep fan always on, the layer times for the fan and for slowing down, min print speed, and the fan for overhangs and bridges. Thanks to @astranberg for this and the settings below (#37).
+- **Shrinkage, adaptive pressure advance and temperature limits sync too.** Shrinkage in XY and Z, the adaptive pressure advance switches, measurements and bridge value, the softening temperature and the recommended nozzle temperature range. Edit the measurements in OrcaSlicer: Spoolman's field has a single line.
+
+### Changed
+
+- **Your earlier edits to these settings are shared on the first sync.** Values you changed in OrcaSlicer are saved to Spoolman and apply to every spool of that filament, and to filaments with the same `Orca: Profile`. If two spools had different values, one of them wins: check those filaments after updating. Presets you never edited keep their values.
+
+### Fixed
+
+- **An on/off setting with one value per extruder no longer turns off in Spoolman.** Presets with several values for such a setting, such as pressure advance on a printer with several nozzles, could be saved to Spoolman as "off" for every spool. They now stay as they are in the preset.
 
 ## 0.2.2 - 2026-12-24
 

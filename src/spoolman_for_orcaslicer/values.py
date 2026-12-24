@@ -51,6 +51,8 @@ def encode_extra(field_def: dict, value: Any) -> str | None:
     kind = field_def.get("field_type")
     if isinstance(value, list) and kind == "text" and len(value) != 1:
         return json.dumps(json.dumps(value, separators=(",", ":")))
+    if isinstance(value, list) and len(value) != 1:
+        return None  # one value per extruder variant: no single value stands for them
     value = canonical(value)
     if isinstance(value, str) and value.strip().endswith("%") and kind in ("integer", "float"):
         value = canonical(value.strip()[:-1])
