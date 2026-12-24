@@ -175,12 +175,21 @@
       "at": "2026-12-24T21:35:48Z",
       "by": "workflow:90f5b3fc85d455e0955de1c829a9b875",
       "action": "position"
+    },
+    {
+      "at": "2026-12-24T21:37:01Z",
+      "by": "workflow:90f5b3fc85d455e0955de1c829a9b875",
+      "action": "about to post post"
     }
   ],
   "pending": {
     "5cdb42dcabf9ff0fc24665c7c85b0e77:post": {
       "hash": "3b618fc808983840",
       "at": "2026-12-24T14:34:28Z"
+    },
+    "90f5b3fc85d455e0955de1c829a9b875:post": {
+      "hash": "ed919784cf2af4f1",
+      "at": "2026-12-24T21:37:00Z"
     }
   }
 }
