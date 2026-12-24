@@ -3,7 +3,7 @@
 import unittest
 
 from spoolman_for_orcaslicer.naming import spool_preset_name
-from spoolman_for_orcaslicer.values import canonical, decode_extra, encode_extra, first_value
+from spoolman_for_orcaslicer.values import canonical, decode_extra, encode_extra, first_value, same_setting
 
 
 class Values(unittest.TestCase):
@@ -24,8 +24,35 @@ class Values(unittest.TestCase):
         self.assertIsNone(encode_extra({"field_type": "float"}, ["nil"]))
         self.assertEqual(encode_extra({"field_type": "integer"}, ["45%"]), "45")
 
-    def test_text_field_keeps_a_list_of_several(self):
-        self.assertEqual(encode_extra({"field_type": "text"}, ["0.4", "0.5"]), '"[\\"0.4\\",\\"0.5\\"]"')
+    def test_values_per_extruder_variant_fit_no_field(self):
+        for kind in ("boolean", "integer", "float", "choice", "text"):
+            for value in (["1", "0"], ["1", "1"], ["nil", "1"], ["nil", "nil"], []):
+                with self.subTest(kind=kind, value=value):
+                    self.assertIsNone(encode_extra({"field_type": kind, "choices": ["1", "0"]}, value))
+
+    def test_a_switch_that_cannot_be_read_is_not_off(self):
+        for value in ("nil", "", "maybe", "2", None, ["1", "1", "x"], [["1", "1"]]):
+            with self.subTest(value=value):
+                self.assertIsNone(encode_extra({"field_type": "boolean"}, value))
+
+    def test_same_setting(self):
+        for one, other, text, same in (
+            ("0.98,0.98", ["0.98", "0.98"], False, True),
+            ("nil,nil", ["nil", "nil"], False, True),
+            ("0.98", ["0.98", "0.98"], False, True),
+            ("12,21", ["12", "21"], False, True),
+            ("12,21", ["15", "21"], False, False),
+            ("12,21", ["12"], False, False),
+            ("1,1", [], False, False),
+            ("1", [], False, False),
+            ('"0,0\\n0,0";"0,0\\n0,0"', ["0,0\n0,0", "0,0\n0,0"], True, True),
+            ('"a;b";"c"', ["a;b", "c"], True, True),
+            ("0.04,3,3000", ["0.04,3,3000"], True, True),
+            ("5,5", ["5"], True, False),
+        ):
+            with self.subTest(one=one, other=other):
+                self.assertIs(same_setting(one, other, text), same)
+                self.assertIs(same_setting(other, one, text), same)
 
     def test_value_that_does_not_fit_the_field_is_none(self):
         self.assertIsNone(encode_extra({"field_type": "choice", "choices": ["Normal Lift"]}, ["Spiral Lift"]))

@@ -5,6 +5,7 @@ from __future__ import annotations
 import threading
 from html import escape
 from pathlib import Path
+from typing import ClassVar
 
 from .config import BOOKING, DEFAULT_MACRO, DEFAULTS, LEGACY_KEYS, MODES, RESYNC_SECONDS
 from .files import readable_json, write_json
@@ -14,7 +15,7 @@ from .orca_host import can_drive_orca, message, notify, orca, run_command, syste
 from .pages import ICON_INLINE, LIVE_NOTE, SETTINGS_HTML
 from .presets import filament_folder, preset_path
 from .spoolman import Spoolman, SpoolmanError, normalize_url
-from .sync import Report, Syncer, take_over_storage
+from .sync import KEPT_NOTE, Report, Syncer, take_over_storage
 
 
 class Plugin:
@@ -23,6 +24,7 @@ class Plugin:
     storage: Path | None = None
     sync_lock = threading.Lock()
     resync_started = False
+    kept_told: ClassVar[dict[str, list[str]]] = {}  # preset -> what the user was told stays in it
     stop = threading.Event()  # set when the plugin unloads (reload, disable, quitting)
 
     @classmethod
@@ -200,6 +202,9 @@ def push_saved(name: str) -> None:
             report = Plugin.syncer().push_saved(name)
             if report.pushed:
                 log("saved to Spoolman: " + "; ".join(report.pushed))
+            if report.kept and report.kept != Plugin.kept_told.get(name):
+                notify(f"{KEPT_NOTE}: " + "; ".join(report.kept))
+            Plugin.kept_told[name] = report.kept
         except Exception as exc:
             log(f"saving {name!r} to Spoolman failed: {exc}")
             message(f"Couldn't save {name} to Spoolman:\n{exc}\n\nThe next sync tries again.", icon="warning")

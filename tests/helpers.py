@@ -86,6 +86,8 @@ def spool(sid, fid, remaining=500.0, last_used=None, archived=False):
 class FakeSpoolman(Spoolman):
     """In-memory Spoolman speaking the same API subset."""
 
+    merges = False  # True: `extra` is merged on PATCH and null clears a field, like Spoolman 0.26 and newer
+
     def __init__(self, filaments, fields=None):
         super().__init__("http://spoolman.test")
         self.data = [{"id": i + 1, "archived": False, "filament": f} for i, f in enumerate(filaments)]
@@ -105,12 +107,13 @@ class FakeSpoolman(Spoolman):
             fid = int(path.rsplit("/", 1)[1])
             return copy.deepcopy(next(s["filament"] for s in self.data if s["filament"]["id"] == fid))
         if method == "PATCH" and path.startswith("/api/v1/filament/"):
-            # Like Spoolman 0.23: `extra` replaces the filament's extra fields as a whole.
+            # Like Spoolman 0.23 to 0.25: `extra` replaces the filament's extra fields as a whole.
             fid = int(path.rsplit("/", 1)[1])
             self.patches.append((fid, body["extra"]))
             for spool in self.data:
                 if spool["filament"]["id"] == fid:
-                    spool["filament"]["extra"] = copy.deepcopy(body["extra"])
+                    extra = {**(spool["filament"]["extra"] if self.merges else {}), **body["extra"]}
+                    spool["filament"]["extra"] = {k: v for k, v in extra.items() if v is not None}
             return {}
         if method == "PUT" and path.endswith("/use"):
             sid = int(path.split("/")[-2])
