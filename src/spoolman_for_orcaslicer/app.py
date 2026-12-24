@@ -23,6 +23,7 @@ class Plugin:
     storage: Path | None = None
     sync_lock = threading.Lock()
     resync_started = False
+    tab_url: str | None = None  # the address the Spoolman tab opened with; None until it is first shown
     stop = threading.Event()  # set when the plugin unloads (reload, disable, quitting)
 
     @classmethod
@@ -250,6 +251,8 @@ def open_settings() -> None:
                 }
             )
             window.close()
+            if Plugin.tab_url not in (None, url):  # the tab is Spoolman's own page now, out of our reach
+                notify("Restart OrcaSlicer to open your new Spoolman address in the Spoolman tab.")
             start_sync(automatic=False)
 
     window = orca.host.ui.create_window(
