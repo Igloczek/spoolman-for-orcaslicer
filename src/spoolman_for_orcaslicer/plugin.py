@@ -67,7 +67,8 @@ if orca is not None:
 
         def get_ui(self):
             Plugin.init()
-            return spoolman_tab_html(Plugin.settings()["spoolman_url"])
+            Plugin.tab_url = Plugin.settings()["spoolman_url"]
+            return spoolman_tab_html(Plugin.tab_url)
 
         def get_icon(self):
             Plugin.init()
