@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "repo": "Igloczek/spoolman-for-orcaslicer",
+  "issue": 49,
+  "title": "A change made in Spoolman between the plugin's read and its write is overwritten, also in another field.",
+  "kind": "issue",
+  "reporter": "Igloczek",
+  "affectedUsers": [],
+  "owner": null,
+  "resolution": "fix",
+  "problem": "A change made in Spoolman between the plugin's read and its write is overwritten, also in another field.",
+  "acceptance": "A test that fails on 0.2.4: on Spoolman 0.26 and newer only the changed fields are sent, so a simultaneous change in another field stays; the remaining gap up to 0.25 is documented.",
+  "items": [
+    {
+      "id": "original",
+      "summary": "A change made in Spoolman between the plugin's read and its write is overwritten, also in another field.",
+      "status": "open"
+    }
+  ],
+  "positions": [],
+  "flags": [],
+  "comments": [],
+  "closed": null,
+  "history": [
+    {
+      "at": "2026-12-24T20:32:34Z",
+      "by": "Chief of staff",
+      "action": "init"
+    }
+  ]
+}
