@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "repo": "Igloczek/spoolman-for-orcaslicer",
+  "issue": 38,
+  "title": "On OrcaSlicer 2.5.4 on Windows, the Spoolman tab shows \"500 Internal Error\" instead of Spoolman (Spoolman 0.27.0). The author opened this pull request asking to merge a fix for it.",
+  "kind": "pr",
+  "reporter": "astranberg",
+  "affectedUsers": [],
+  "owner": null,
+  "resolution": "fix",
+  "problem": "On OrcaSlicer 2.5.4 on Windows, the Spoolman tab shows \"500 Internal Error\" instead of Spoolman (Spoolman 0.27.0). The author opened this pull request asking to merge a fix for it.",
+  "acceptance": "On OrcaSlicer 2.5.4 on Windows with Spoolman 0.27.0, opening the Spoolman tab shows the Spoolman web UI, not \"500 Internal Error\".",
+  "items": [
+    {
+      "id": "original",
+      "summary": "On OrcaSlicer 2.5.4 on Windows, the Spoolman tab shows \"500 Internal Error\" instead of Spoolman (Spoolman 0.27.0). The author opened this pull request asking to merge a fix for it.",
+      "status": "open"
+    }
+  ],
+  "positions": [],
+  "flags": [],
+  "comments": [],
+  "closed": null,
+  "history": [
+    {
+      "at": "2026-12-24T09:21:37Z",
+      "by": "workflow:5097cd2b323efc1fb2663af8f7f5de98/agent",
+      "action": "init"
+    }
+  ]
+}
