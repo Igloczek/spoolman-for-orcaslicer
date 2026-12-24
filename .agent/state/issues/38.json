@@ -27,6 +27,14 @@
       "by": "workflow:5097cd2b323efc1fb2663af8f7f5de98",
       "text": "Accept the approach in PR #38: open Spoolman as the tab's own page instead of in a frame. Carry it forward on a branch in this repository with credit to the author, keep their pull request open, cover addresses with user:password as well, check the tab on Linux, and ship an alpha for the author to confirm on Windows before merging.",
       "evidence": "In Chromium, the current framed page, loaded with an opaque origin as OrcaSlicer's Windows source indicates, was denied localStorage, and Spoolman 0.27.0 and 0.27.1 showed \"500 Internal Error\". With the pull request's page both versions loaded normally. scripts/verify and scripts/guard.py pass on 1d93c4e. A user:password address still showed the error in the same test. The real Windows web view (WebView2) and Linux/macOS WebKit were not tested."
+    },
+    {
+      "at": "2026-12-24T14:36:53Z",
+      "by": "workflow:5733363ac6a1275a3e64695833dff0f5",
+      "text": "Accept the approach in PR #38: open Spoolman as the tab's own page instead of in a frame. Work in astranberg's own pull request, keeping their commit, cover addresses with user:password as well, and ship an alpha for the author to confirm on Windows before merging.",
+      "evidence": "In a Chromium model of the Windows tab, the framed page showed \"500 Internal Error\" with Spoolman 0.27.0 and 0.27.1, also for addresses with a login; opened as the page itself, Spoolman loaded in all these cases. The pull request also records a live check on OrcaSlicer 2.5.4 on Linux, with and without a login. scripts/verify passes on c3fdf21, and three of its tests fail on main's code. The current branch has not been tried on Windows, and no test build exists yet.",
+      "newEvidence": "On 2026-12-24 the maintainer decided to work in the contributor's own pull request instead of a replacement branch. Our additions, including the login-address coverage, are now on that branch, and the Linux check is done.",
+      "replaces": "Accept the approach in PR #38: open Spoolman as the tab's own page instead of in a frame. Carry it forward on a branch in this repository with credit to the author, keep their pull request open, cover addresses with user:password as well, check the tab on Linux, and ship an alpha for the author to confirm on Windows before merging."
     }
   ],
   "flags": [],
@@ -57,6 +65,11 @@
       "at": "2026-12-24T14:34:48Z",
       "by": "workflow:5733363ac6a1275a3e64695833dff0f5",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-24T14:36:53Z",
+      "by": "workflow:5733363ac6a1275a3e64695833dff0f5",
+      "action": "position"
     }
   ]
 }
