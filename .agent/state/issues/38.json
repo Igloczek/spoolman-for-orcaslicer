@@ -38,7 +38,13 @@
     }
   ],
   "flags": [],
-  "comments": [],
+  "comments": [
+    {
+      "kind": "post",
+      "url": "https://github.com/Igloczek/spoolman-for-orcaslicer/pull/38#issuecomment-8036493279",
+      "at": "2026-12-24T14:38:29Z"
+    }
+  ],
   "closed": null,
   "history": [
     {
@@ -75,6 +81,11 @@
       "at": "2026-12-24T14:38:26Z",
       "by": "workflow:5733363ac6a1275a3e64695833dff0f5",
       "action": "about to post post"
+    },
+    {
+      "at": "2026-12-24T14:38:30Z",
+      "by": "workflow:5733363ac6a1275a3e64695833dff0f5",
+      "action": "post"
     }
   ],
   "pending": {
