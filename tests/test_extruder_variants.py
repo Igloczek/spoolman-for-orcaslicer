@@ -506,6 +506,15 @@ class VariantEdits(VariantsBase):
         self.orca.save(self.edited)
         self.assertEqual(self.in_spoolman(), "0.93")
 
+    def test_a_preset_that_cannot_be_read_at_the_start_leaves_the_others(self):
+        self.orca.edit(self.edited, FLOW, "0.95", 0)
+        self.orca.save(self.edited, notify=False)
+        state = json.loads(self.state.read_text(encoding="utf-8"))
+        self.state.write_text(json.dumps({"spool:0": {"name": "../../x"}, **state}), encoding="utf-8")
+        self.orca.restart()
+        state = json.loads(self.state.read_text(encoding="utf-8"))
+        self.assertEqual(list(state["spool:4"]["pending"]), [FLOW])
+
     def test_a_closed_orcaslicer_is_forgotten(self):
         self.syncer().sync()
         with mock.patch("spoolman_for_orcaslicer.edits.time.time", return_value=time.time() + 31 * 86400):
