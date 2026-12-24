@@ -9,7 +9,8 @@ Flow ratio, pressure advance, nozzle temperature and retraction edited in OrcaSl
 ### Changed
 
 - **Edits of settings with one value per nozzle type go to Spoolman.** Many OrcaSlicer profiles, including its Generic ones, have those. Edit one nozzle type, and the filament's other spools get that value for every nozzle type; the preset you edited keeps its other values. Set different values for several nozzle types, and they stay in that preset, as before.
-- **The first sync after updating sends such edits you made earlier.** If you changed flow ratio, pressure advance, nozzle temperature or retraction for one nozzle type, that value now goes to Spoolman and to the filament's other spools. When two spools of a filament differ, the later spool's value wins and the sync names the other one. Presets you didn't edit send nothing.
+- **The first sync after updating sends some edits you made earlier.** If you gave one nozzle type its own flow ratio, pressure advance, nozzle temperature or retraction, and Spoolman has no value for it, that value now goes to Spoolman and to the filament's other spools. Other differences stay in the preset and the sync names them: to share one, enter it in Spoolman.
+- **When two spools of a filament are edited before a sync, the later one's value wins** and the sync names the other one.
 
 ### Fixed
 

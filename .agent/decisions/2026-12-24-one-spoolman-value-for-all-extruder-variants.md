@@ -8,12 +8,14 @@
 
 The edited preset keeps its own list until Spoolman holds another value than the one it sent; then that replaces the list. A list with several new values stays for good. When the profile for another printer has another number of variants, a list waits in the state and is used again when it fits. Other spools get the value for every variant.
 
-**What counts as an edit** (`edits.py`): a difference from what OrcaSlicer has in memory, not from the file. OrcaSlicer 2.5 writes every setting from memory, so after a sync changed a file, each save without a restart brings the old value back. The state keeps what each run of OrcaSlicer holds (`sessions`; two windows can be open), also for the preset of an archived spool. A save that matches is put right in the file and never sent. Five seconds after a start, before any sync, the plugin compares the files with the state: a save it missed when OrcaSlicer closed is either old memory or an edit still to send (`pending`). A session not seen for 30 days is forgotten.
+**What counts as an edit** (`edits.py`): a difference from what OrcaSlicer has in memory, not from the file. OrcaSlicer 2.5 writes every setting from memory, so after a sync changed a file, each save without a restart brings the old value back. The plugin reads that memory from OrcaSlicer (`preset_in_memory`; the selected preset through `get_selected_preset`, because `find_preset` returns its unsaved changes) when it starts, at each sync before it reads the files, and after each save. A save that matches an older value is put right in the file and never sent. The state keeps this per open OrcaSlicer, for a second window and for a save missed at closing.
+
+**When it can't know, it sends nothing:** without state, from a window the state doesn't know, and at the first look after an update from a version without this state. There, only values that differ per variant are sent, and only when Spoolman has none for the setting. Other differences stay in the preset, the plugin names them once, and the next change in Spoolman replaces them. A window's next edit is sent as usual.
+
+**Known gap, accepted:** a spool that comes back from the archive while two windows are open, with a save the plugin missed in one of them, can still send an old value. 1,500 random sequences without that combination send none.
 
 **Why not simpler:** 0.1.0 to 0.2.2 turned every list into "off" or nothing. 0.2.3 sent no lists at all, because sending all-equal lists without knowing OrcaSlicer's memory undoes changes made in Spoolman. Writing the sent value into all variants of the edited preset makes its next save look like an edit of the others.
 
 **Accepted cost:** tuning only High Flow gives the filament's other spools that value for Standard too. A Spoolman value always meant all variants.
-
-**After an update** from a version without this state, a list that is all-equal or the profile's own can't be told from old memory: it stays in the preset, the sync names it once, and the next change in Spoolman replaces it.
 
 **A wrong "off" stored by 0.2.2 and older** can't be told from a chosen one, so it isn't guessed at: the 0.2.3 changelog says how to check. Deleting the field in Spoolman and syncing brings the profile's value back (checked on real 0.23.1 and 0.27.1).

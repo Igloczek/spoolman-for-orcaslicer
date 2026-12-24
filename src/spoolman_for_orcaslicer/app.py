@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+import uuid
 from html import escape
 from pathlib import Path
 from typing import ClassVar
@@ -11,7 +12,7 @@ from .config import BOOKING, DEFAULT_MACRO, DEFAULTS, LEGACY_KEYS, MODES, RESYNC
 from .files import readable_json, write_json
 from .gcode import clean_macro
 from .log import log
-from .orca_host import can_drive_orca, message, notify, orca, orca_session, run_command, system_catalog
+from .orca_host import can_drive_orca, message, notify, orca, preset_in_memory, run_command, system_catalog
 from .pages import ICON_INLINE, LIVE_NOTE, SETTINGS_HTML
 from .presets import filament_folder, preset_path
 from .spoolman import Spoolman, SpoolmanError, normalize_url
@@ -24,6 +25,7 @@ class Plugin:
     storage: Path | None = None
     sync_lock = threading.Lock()
     resync_started = False
+    session = uuid.uuid4().hex  # this OrcaSlicer, among the windows and runs that share the sync state
     kept_told: ClassVar[dict[str, list[str]]] = {}  # preset -> what the user was told stays in it
     stop = threading.Event()  # set when the plugin unloads (reload, disable, quitting)
 
@@ -84,7 +86,8 @@ class Plugin:
             per_spool=settings["profiles"] != "filament",
             delete_live=delete_in_orca,
             rename_live=rename_in_orca,
-            session=orca_session(),
+            session=cls.session,
+            in_memory=preset_in_memory,
         )
 
 
@@ -181,7 +184,7 @@ def start_sync(automatic: bool, live: bool = False) -> None:
 
 
 def orca_started() -> None:
-    """Note which presets OrcaSlicer has loaded, then sync if the user wants that at startup."""
+    """Note which values OrcaSlicer has loaded, then sync if the user wants that at startup."""
     with Plugin.sync_lock:
         try:
             Plugin.syncer().opened()

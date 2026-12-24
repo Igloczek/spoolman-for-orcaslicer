@@ -4,9 +4,7 @@ A saved preset file alone can't tell: OrcaSlicer writes every setting from memor
 has changed in the file since OrcaSlicer loaded it. So the sync state holds, for each preset:
 
 - "file": the synced settings as the plugin last left or took them,
-- "sessions": for each run of OrcaSlicer (several can be open), what it "holds" in memory where that
-  differs from "file", until it restarts or loads the preset,
-- "pending": edits that couldn't be sent yet,
+- "sessions": for each OrcaSlicer (several windows can be open), the older values it "holds" in memory,
 - "own": values per extruder variant that stay in this preset. "value" is what Spoolman holds with them:
   once that changes, it replaces them. "local" ones have no value to share and stay.
 """
@@ -62,19 +60,12 @@ def shared_value(key: str, saved: Any, base: Any, profile: Any) -> tuple[bool, A
     return True, None if value in UNSET else raw
 
 
-def opened(entry: dict, saved: dict | None, session: str) -> None:
-    """OrcaSlicer has started and loaded this preset file: record what it has in memory."""
-    sessions = entry.setdefault("sessions", {})
-    if session in sessions:
-        return
-    file, held = entry.get("file") or {}, {}
-    for key in SYNCED:
-        if saved and key in saved and key in file and not equal(key, saved[key], file[key]):
-            if in_old_memory(entry, key, saved[key]):
-                held[key] = saved[key]
-            else:
-                entry.setdefault("pending", {})[key] = saved[key]
-    sessions[session] = {"seen": time.time(), "holds": held}
+def opened(entry: dict, in_memory: dict, session: str) -> None:
+    """OrcaSlicer has started and loaded this preset. A value older than the file's isn't the user's edit."""
+    file = entry.get("file") or {}
+    differing = {k: v for k, v in in_memory.items() if k in file and not equal(k, v, file[k])}
+    holds = {k: v for k, v in differing.items() if in_old_memory(entry, k, v)}
+    entry.setdefault("sessions", {}).setdefault(session, {"seen": time.time(), "holds": holds})
 
 
 def in_old_memory(entry: dict, key: str, value: Any, session: str | None = None) -> bool:
@@ -82,19 +73,6 @@ def in_old_memory(entry: dict, key: str, value: Any, session: str | None = None)
     sessions = entry.get("sessions") or {}
     known = [sessions[session]] if session in sessions else sessions.values()
     return any(key in s["holds"] and equal(key, value, s["holds"][key]) for s in known)
-
-
-def note_unsent(entry: dict, saved: dict, session: str) -> None:
-    """Spoolman couldn't be reached: remember which settings of a preset just saved are edits."""
-    file = entry.get("file") or {}
-    entry["pending"] = {
-        key: saved[key]
-        for key in SYNCED
-        if key in saved
-        and key in file
-        and not equal(key, saved[key], file[key])
-        and not in_old_memory(entry, key, saved[key], session)
-    }
 
 
 def take_edits(
@@ -105,18 +83,25 @@ def take_edits(
     result = Edits()
     built = entry.get("built") or {}
     sessions = entry.setdefault("sessions", {})
-    file, own, pending = (dict(entry.get(k) or {}) for k in ("file", "own", "pending"))
+    file, own = (dict(entry.get(k) or {}) for k in ("file", "own"))
     holds = sessions.get(session, {}).get("holds", {})
+
+    def keep_unsent(key: str, now: Any) -> None:
+        file[key] = now
+        own[key] = {"list": now, "base": now}
+        result.kept.append(SYNCED[key][0])
+
     for key, now in saved.items():
         definition = fields.get(EXTRA_PREFIX + key) if key in SYNCED else None
         if key not in built or not definition:
             continue
         known = key in file
         if known and equal(key, now, file[key]):
-            pending.pop(key, None)
             continue
-        noted = key in pending and equal(key, now, pending[key])
-        if known and not noted and in_old_memory(entry, key, now, session if just_saved else None):
+        if known and key not in own and equal(key, now, built[key]):  # an older version of the plugin sent it
+            file[key] = now
+            continue
+        if known and in_old_memory(entry, key, now, session if just_saved else None):
             result.restored[key] = file[key]
             continue
         several = len(per_variant(now, is_text(key))) > 1
@@ -124,26 +109,29 @@ def take_edits(
             file[key] = now
             if equal(key, now, built[key]):
                 continue
+            # The first look at a setting, after an update of the plugin: most differences can come from
+            # OrcaSlicer's old memory, and sending those would undo a change in Spoolman. Only values that
+            # differ per variant are surely the user's, and only without a value in Spoolman to undo. The
+            # others stay until Spoolman's value changes.
             values = per_variant(now, is_text(key))
-            if several and (all(v == values[0] for v in values) or equal(key, now, profile.get(key))):
-                # The first look at a setting, after an update of the plugin: a list with the same value
-                # everywhere, or the profile's own, may come from OrcaSlicer's old memory. It stays until
-                # Spoolman's value changes.
-                own[key] = {"list": now, "base": now}
-                result.kept.append(SYNCED[key][0])
+            surely = key in profile and any(v != values[0] for v in values) and not equal(key, now, profile[key])
+            if not (surely and equal(key, built[key], profile[key])):
+                keep_unsent(key, now)
                 continue
             base = built[key]
+        elif just_saved and session not in sessions:  # a window that opened or lost sight of it unnoticed
+            keep_unsent(key, now)
+            continue
         else:
             in_use = key in own and equal(key, own[key]["list"], file[key])
             base = own[key]["base"] if in_use else holds.get(key, file[key])
             for name, other in sessions.items():
-                if name == session and (just_saved or noted):
+                if name == session and just_saved:
                     other["holds"].pop(key, None)
                 else:
                     other["holds"].setdefault(key, file[key])
             file[key] = now
         own.pop(key, None)
-        pending.pop(key, None)
         shared, value = shared_value(key, now, base, profile.get(key))
         encoded = encode_extra(definition, value) if shared and value is not None else None
         if not shared or (value is not None and encoded is None):
@@ -154,7 +142,7 @@ def take_edits(
         if several:
             own[key] = {"list": now, "base": base, "value": encoded}
         result.extra[EXTRA_PREFIX + key] = encoded
-    entry.update(file=file, own=own, pending=pending)
+    entry.update(file=file, own=own)
     return result
 
 
@@ -184,20 +172,20 @@ def with_own_values(entry: dict, preset: dict, saved: dict | None, profile: dict
     return preset
 
 
-def remember(entry: dict, preset: dict, session: str, loaded: bool = False) -> None:
-    """Record the preset file as it is now. `loaded`: this OrcaSlicer has it in memory like this."""
-    file = entry.get("file") or {}
-    sessions = entry.setdefault("sessions", {})
-    sessions.setdefault(session, {"holds": {}})["seen"] = time.time()
-    forget_old_sessions(entry)
-    for name, known in sessions.items():
-        holds = {k: known["holds"].get(k, file.get(k)) for k in SYNCED if k in preset}
-        if name == session and loaded:
-            holds = {}
-        known["holds"] = {k: v for k, v in holds.items() if v is not None and not equal(k, v, preset[k])}
-    entry["file"] = {k: preset[k] for k in SYNCED if k in preset}
-
-
-def forget_old_sessions(entry: dict) -> None:
-    oldest = time.time() - SESSION_DAYS * 86400
-    entry["sessions"] = {k: s for k, s in (entry.get("sessions") or {}).items() if s["seen"] > oldest}
+def remember(entry: dict, preset: dict, session: str, in_memory: dict | None) -> None:
+    """Record the preset file as it is now, and what each OrcaSlicer has in memory instead. `in_memory`:
+    the preset as this one had it when the file was read, None when it wasn't loaded."""
+    file, oldest = entry.get("file") or {}, time.time() - SESSION_DAYS * 86400
+    sessions = {
+        name: {"seen": known["seen"], "holds": {k: known["holds"].get(k, file.get(k)) for k in SYNCED}}
+        for name, known in (entry.get("sessions") or {}).items()
+        if name != session and known["seen"] > oldest
+    }
+    sessions[session] = {"seen": time.time(), "holds": in_memory or {}}
+    for known in sessions.values():
+        known["holds"] = {
+            k: v
+            for k, v in known["holds"].items()
+            if k in SYNCED and k in preset and v is not None and not equal(k, v, preset[k])
+        }
+    entry.update(file={k: preset[k] for k in SYNCED if k in preset}, sessions=sessions)

@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-import sys
-import uuid
 from typing import Any
 
 from .catalog import Catalog, SystemFilament
-from .config import PLUGIN_NAME
+from .config import PLUGIN_NAME, SYNCED
 from .log import log
 from .spoolman import SpoolmanError
 from .values import first_value
@@ -40,11 +38,14 @@ def system_catalog() -> Catalog:
     return Catalog(filaments, config_of)
 
 
-def orca_session() -> str:
-    """A name for this run of OrcaSlicer. It outlives a reload of the plugin: OrcaSlicer's presets do too."""
-    if not hasattr(sys, "_spoolman_for_orcaslicer_session"):
-        sys._spoolman_for_orcaslicer_session = uuid.uuid4().hex
-    return sys._spoolman_for_orcaslicer_session
+def preset_in_memory(name: str) -> dict[str, str] | None:
+    """The synced settings of a filament preset as OrcaSlicer has it loaded, without unsaved changes; None
+    when it isn't loaded. A save writes these values, whatever a sync has put in the file since."""
+    collection = orca.host.preset_bundle().filaments
+    preset = collection.get_selected_preset()
+    if preset is None or preset.name != name:  # find_preset returns the selected one with its unsaved changes
+        preset = collection.find_preset(name)
+    return None if preset is None else {key: preset.config_value(key) for key in SYNCED}
 
 
 def can_drive_orca() -> bool:

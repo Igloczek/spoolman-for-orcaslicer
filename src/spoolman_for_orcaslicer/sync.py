@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import copy
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -10,7 +9,7 @@ from pathlib import Path
 
 from .catalog import Catalog
 from .config import EXTRA_PREFIX, SYNCED
-from .edits import Edits, forget_old_sessions, note_unsent, opened, remember, take_edits, with_own_values
+from .edits import Edits, equal, opened, remember, take_edits, with_own_values
 from .files import read_json, read_own_json, write_json
 from .log import log
 from .naming import Target, targets_for
@@ -95,11 +94,12 @@ class Syncer:
         delete_live: Callable[[str], bool] | None = None,
         rename_live: Callable[[str, str], bool] | None = None,
         session: str = "",
+        in_memory: Callable[[str], dict | None] = lambda _name: None,
     ):
         self.spoolman, self.catalog, self.folder, self.state_path = spoolman, catalog, folder, state_path
         self.per_spool, self.version = per_spool, version
         self.delete_live, self.rename_live = delete_live, rename_live
-        self.session = session  # differs for every start of OrcaSlicer
+        self.session, self.in_memory = session, in_memory  # this OrcaSlicer, and a preset as it has it loaded
 
     def state(self) -> dict:
         return read_own_json(self.state_path) or {}
@@ -138,6 +138,8 @@ class Syncer:
         self.folder.mkdir(parents=True, exist_ok=True)
         replaced = adopt_stray_presets(self.folder)
         targets = targets_for(spools, self.per_spool, self.catalog.names())
+        # Before the files are read: what is saved after this is an edit the next sync finds.
+        memory = {t.key: self.in_memory(state.get(t.key, {}).get("name") or t.name) for t in targets}
 
         # Edits saved in OrcaSlicer go to Spoolman first, so every preset sharing those settings
         # (other spools, other filaments with the same Orca: Profile) is built with them below.
@@ -158,7 +160,6 @@ class Syncer:
             found[target.key] = (saved, edits_in(saved, known.get("built")))
             if not saved:
                 continue
-            opened(known, saved, self.session)
             profile = self.profile(known.get("parent"))
             edits = take_edits(known, saved, profile, fields, self.session, just_saved=False)
             self.push(target.shares_with, known["name"], edits, report)
@@ -222,7 +223,7 @@ class Syncer:
                     remove_preset(old_path)  # usually gone already with OrcaSlicer's delete
                     report.renamed.append(f"{old_name} → {name}")
                     report.loaded.append(name)
-                    remember(entry, preset, self.session, loaded=True)
+                    remember(entry, preset, self.session, preset)
                     new_state[target.key] = {
                         **entry,
                         "name": name,
@@ -236,7 +237,7 @@ class Syncer:
                 name, path = old_name, old_path
                 built, parent, preset = build(name, saved, edits)
 
-            remember(entry, preset, self.session)
+            remember(entry, preset, self.session, memory[target.key])
             new_state[target.key] = {
                 **entry,
                 "name": name,
@@ -271,11 +272,7 @@ class Syncer:
                 remove_preset(path)  # the file may be gone already with OrcaSlicer's delete
                 report.removed.append(known["name"])
                 # Keep watching it: OrcaSlicer may write it back once from memory before restarting.
-                known["removed"] = True
-            # And when the spool comes back, its preset is still in the memory of a running OrcaSlicer.
-            forget_old_sessions(known)
-            if known.get("removed") and (known["sessions"] or known["name"] in report.removed):
-                new_state[key] = {k: known[k] for k in ("name", "removed", "file", "sessions", "own") if k in known}
+                new_state[key] = {"name": known["name"], "removed": True}
 
         try:
             self.save_state(new_state)
@@ -284,15 +281,12 @@ class Syncer:
         return report
 
     def opened(self) -> None:
-        """OrcaSlicer has started: note what it loaded, before a sync or a save changes the files."""
+        """OrcaSlicer has started: note what it loaded, before a save or a sync."""
         state = self.state()
         for entry in state.values():
-            try:
-                saved = read_preset(preset_path(self.folder, entry["name"]))
-            except (OSError, SpoolmanError, KeyError):
-                continue
-            if saved and "file" in entry:
-                opened(entry, saved, self.session)
+            in_memory = self.in_memory(entry.get("name", ""))
+            if in_memory:
+                opened(entry, in_memory, self.session)
         if state:
             self.save_state(state)
 
@@ -313,33 +307,27 @@ class Syncer:
         report = Report()
         state = self.state()
         for key, entry in state.items():
-            if entry.get("name") != name:
+            if entry.get("name") != name or entry.get("removed"):
                 continue
+            in_memory = self.in_memory(name) or {}
             saved = read_preset(preset_path(self.folder, name))
-            if entry.get("removed"):  # its spool is gone; should it come back, this is old memory
-                if saved:
-                    holds = {k: saved[k] for k in SYNCED if k in saved}
-                    entry.setdefault("sessions", {})[self.session] = {"seen": time.time(), "holds": holds}
-                    self.save_state(state)
-                continue
             if not saved:
                 return report
-            before = copy.deepcopy(entry)
-            try:
-                profile = self.profile(entry.get("parent"))
-                edits = take_edits(entry, saved, profile, self.spoolman.fields(), self.session, just_saved=True)
-                fids = entry.get("shares_with") or ([int(key)] if key.isdigit() else [])
-                self.push(fids, name, edits, report)
-            except SpoolmanError:
-                note_unsent(before, saved, self.session)
-                self.save_state({**state, key: before})
-                raise
+            profile = self.profile(entry.get("parent"))
+            edits = take_edits(entry, saved, profile, self.spoolman.fields(), self.session, just_saved=True)
+            fids = entry.get("shares_with") or ([int(key)] if key.isdigit() else [])
+            self.push(fids, name, edits, report)
             entry["built"] = {
                 **entry["built"],
                 **{k: saved[k] for k in SYNCED if EXTRA_PREFIX + k in edits.extra and k not in entry["own"]},
             }
-            # OrcaSlicer has just written all it has in memory: only what is put back below differs.
-            entry["sessions"][self.session] = {"seen": time.time(), "holds": {k: saved[k] for k in edits.restored}}
+            # A sync may have changed the file since the save, so its memory counts, not only this file.
+            held = {k: v for k, v in in_memory.items() if k in SYNCED and k in entry["file"] and k in saved}
+            holds = {k: v for k, v in held.items() if not equal(k, v, entry["file"][k]) and not equal(k, v, saved[k])}
+            entry["sessions"][self.session] = {
+                "seen": time.time(),
+                "holds": {**holds, **{k: saved[k] for k in edits.restored}},
+            }
             self.save_state(state)
             if edits.restored:
                 save_preset(preset_path(self.folder, name), {**saved, **edits.restored})
