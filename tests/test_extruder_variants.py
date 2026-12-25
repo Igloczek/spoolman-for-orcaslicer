@@ -1121,6 +1121,108 @@ class VariantEdits(VariantsBase):
         self.assertEqual(self.in_spoolman(), "0.95")
         self.assertEqual(self.profile(name)["filament_cost"], ["33"])
 
+    def name_passes_on(self):
+        """Spool 9 of filament 7 gets the preset name of spool 4, which OrcaSlicer still has loaded."""
+        self.spoolman.data[1]["archived"] = True
+        other = {**json.loads(json.dumps(self.spoolman.data[1])), "id": 9, "archived": False}
+        other["filament"]["id"] = 7
+        self.spoolman.data.append(other)
+        self.orca.sync()
+        self.assertEqual(self.profile(self.edited)["filament_id"], "SPOOLMAN_S9")
+
+    def test_a_late_save_of_a_preset_whose_name_passed_on(self):
+        """An edit of spool 4's preset reaches neither spool 9's filament nor its preset, also not later."""
+        for values in ({0: "0.91"}, dict.fromkeys(range(SIX), "0.91"), {0: "0.91", 1: "0.92"}):
+            for notify in (True, False):
+                with self.subTest(values=values, notify=notify):
+                    self.tearDown()
+                    self.setUp()
+                    self.name_passes_on()
+                    clean = self.profile(self.edited)[FLOW]
+                    for variant, value in values.items():
+                        self.orca.edit(self.edited, FLOW, value, variant)
+                    self.orca.save(self.edited, notify=notify)
+                    self.orca.sync()
+                    self.assertEqual(self.spoolman.patches, [])
+                    self.assertTrue(same_setting(self.profile(self.edited)[FLOW], clean))
+                    self.profile_values[FLOW] = "0.98"  # another printer, and back: nothing waits in the state
+                    self.orca.sync()
+                    self.profile_values[FLOW] = ",".join(["0.98"] * SIX)
+                    self.orca.sync()
+                    self.assertTrue(same_setting(self.profile(self.edited)[FLOW], clean))
+                    self.orca.restart()
+                    self.orca.edit(self.edited, FLOW, "0.95")
+                    self.orca.save(self.edited)
+                    self.assertEqual([fid for fid, _ in self.spoolman.patches], [7])
+
+    def test_a_save_reaches_the_filaments_that_share_the_profile_now(self):
+        """Not those that did at the last sync."""
+        for before, now, expected in (((1, 7), (1,), [1]), ((1,), (1, 7), [1, 7])):
+            with self.subTest(before=before, now=now):
+                self.tearDown()
+                self.setUp()
+                filaments = {1: self.spoolman.data[0]["filament"], 7: self.spoolman.data[1]["filament"]}
+                filaments[7].update(id=7, name="PLA Matte Red")
+
+                def share(fids, filaments=filaments):
+                    for fid, data in filaments.items():
+                        data["extra"].pop("orca_profile", None)
+                        if fid in fids:
+                            data["extra"]["orca_profile"] = json.dumps("Shared")
+
+                share(before)
+                self.orca.sync()
+                self.orca.restart()
+                share(now)
+                self.orca.edit(self.sibling, FLOW, "0.91")
+                self.orca.save(self.sibling)
+                self.assertEqual([fid for fid, _ in self.spoolman.patches], expected)
+
+    def test_an_unsent_edit_does_not_go_to_another_spoolman(self):
+        self.orca.edit(self.edited, FLOW, "0.91")
+        self.orca.save(self.edited, notify=False)
+        first, self.spoolman = self.spoolman, FakeSpoolman([])
+        self.spoolman.url = "http://other.test"
+        self.spoolman.data = json.loads(json.dumps(first.data))
+        report = self.orca.sync()
+        self.assertEqual((first.patches, self.spoolman.patches), ([], []))
+        self.assertIn("Flow ratio", report.summary())
+
+    def test_an_unsent_edit_survives_another_address_of_the_same_spoolman(self):
+        for url in ("http://spoolman.test/", "http://me:secret@spoolman.test", "https://spoolman.test"):
+            with self.subTest(url=url):
+                self.tearDown()
+                self.setUp()
+                self.orca.edit(self.edited, FLOW, "0.91")
+                self.orca.save(self.edited, notify=False)
+                self.spoolman.url = url
+                self.orca.sync()
+                self.assertEqual(self.in_spoolman(), "0.91")
+
+    def test_a_shared_edit_that_failed_halfway_when_the_edited_spool_goes(self):
+        """Every filament of the profile gets it, or the sync says which one didn't."""
+        one, other = (spool["filament"] for spool in self.spoolman.data)
+        other.update(id=7, name="PLA Matte Red")
+        for data in (one, other):
+            data["extra"]["orca_profile"] = json.dumps("Shared")
+        self.spoolman.data.append({**json.loads(json.dumps(self.spoolman.data[0])), "id": 9, "remaining_weight": 100})
+        self.orca.sync()
+        self.orca.restart()
+        write = self.spoolman.set_filament_extra
+
+        def fails_for_7(fid, extra):
+            if fid == 7:
+                raise SpoolmanError("HTTP 500")
+            write(fid, extra)
+
+        self.orca.edit(self.sibling, FLOW, "0.91")
+        with mock.patch.object(self.spoolman, "set_filament_extra", fails_for_7), self.assertRaises(SpoolmanError):
+            self.orca.save(self.sibling)
+        self.spoolman.data[0]["archived"] = True
+        report = self.orca.sync()
+        reached = {s["filament"]["id"] for s in self.spoolman.data if s["filament"]["extra"].get("orca_" + FLOW)}
+        self.assertTrue(reached == {1, 7} or "PLA Matte Red" in report.summary(), report.summary())
+
     def test_the_users_own_preset_under_a_plugin_name(self):
         """It is neither sent nor changed, also when it has a value the plugin has replaced."""
         self.set_in_spoolman("0.93")
