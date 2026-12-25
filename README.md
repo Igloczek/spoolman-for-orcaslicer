@@ -234,6 +234,11 @@ settings. Saving one of their presets writes the change to all of them. In
 per-filament mode they share a single preset named after that value.
 Clear the field to give a filament its own settings again.
 
+An edit goes to the filaments that share the value when you save. If the
+preset's own spool or filament is gone by then, or is another one because you
+switched to another Spoolman server, nothing is sent and the plugin names the
+settings, so you can enter them in Spoolman.
+
 </details>
 
 <details>

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from .config import GRAM_STEP, ID_PREFIX, SHARE_FIELD
 from .values import decode_extra, is_finite
@@ -99,14 +99,37 @@ def unique_names(targets: list[Target], taken: set[str] = frozenset()) -> list[T
 
 @dataclass
 class Target:
-    """A preset the sync keeps: its state key, name and id, the filament it's built from, and the
-    filaments its edits go to."""
+    """A preset the sync keeps: its state key, name and id, the filament it's built from, the filaments
+    its edits go to now, and those they are meant for (`registered`)."""
 
     key: str
     name: str
     filament_id: str
     filament: dict
     shares_with: list[int]
+    meant_for: dict[str, str | None] = field(default_factory=dict)
+
+
+def registered(filaments: list[dict]) -> dict[str, str | None]:
+    """When Spoolman registered these filaments, by id. Together they tell a filament from another one with
+    its id, on another server or after a deletion."""
+    return {str(int(f["id"])): f.get("registered") for f in filaments}
+
+
+def in_common(one: dict[str, str | None], other: dict[str, str | None]) -> bool:
+    """Whether a filament is in both. Without a time in one of them (older sync state) its id decides."""
+    return any(fid in other and (None in (time, other[fid]) or time == other[fid]) for fid, time in one.items())
+
+
+def recipients(key: str, meant_for: dict[str, str | None], spools: list[dict]) -> list[int]:
+    """The filaments an edit goes to as Spoolman is now: the shared profile it was made in (`key`), or else
+    those sharing with the filaments it was meant for. None when they are gone or share no profile any more."""
+    filaments = {int(s["filament"]["id"]): s["filament"] for s in spools}
+    groups = share_groups(filaments)
+    if not in_common(meant_for, registered(groups.get(key, []))):
+        found = {share_key(f) for f in filaments.values() if in_common(meant_for, registered([f]))}
+        key = found.pop() if len(found) == 1 else ""
+    return [int(f["id"]) for f in groups.get(key, [])]
 
 
 def targets_for(spools: list[dict], per_spool: bool, taken: set[str] = frozenset()) -> list[Target]:
@@ -128,6 +151,7 @@ def _targets(spools: list[dict], per_spool: bool) -> list[Target]:
                 f"{ID_PREFIX}{int(group[0]['id'])}",
                 group[0],
                 [int(f["id"]) for f in group],
+                registered(group),
             )
             for key, group in groups.items()
         ]
@@ -144,6 +168,7 @@ def _targets(spools: list[dict], per_spool: bool) -> list[Target]:
                 f"{ID_PREFIX}S{int(spool['id'])}",
                 filament,
                 [int(f["id"]) for f in groups[share_key(filament)]],
+                registered([filament]),
             )
         )
     return targets

@@ -59,6 +59,7 @@ def catalog():
 def filament(fid, vendor, name, material, **extra):
     return {
         "id": fid,
+        "registered": "2026-01-01T10:00:00Z",
         "name": name,
         "material": material,
         "vendor": {"name": vendor},

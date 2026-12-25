@@ -1,0 +1,22 @@
+# An edit belongs to the filaments its preset was made for
+
+**Decision (#47, #48, #52, #54):** an edit in OrcaSlicer goes to the filaments its preset was made for and whoever shares an `Orca: Profile` with them in Spoolman at that moment. Not to a preset name, a spool number or a server address: each of those can pass to something else. If those filaments are gone, or no longer share one profile, nothing is sent and the plugin names the settings.
+
+**State:** each entry has `meant_for`, by the `filament_id` a preset file can carry: `{"SPOOLMAN_S4": {"1": "<registered>"}}`. Per spool that is the spool's filament, per filament every member of the shared profile. An id the preset had before stays in it while it has a filament in common with the current one: OrcaSlicer writes the old id until it restarts, and after a new lead filament or a second spool of the same filament that edit is right. State without the key (0.2.4 and older) gets it from `shares_with`, without times.
+
+**Same filament** means the same id and the same `registered` time from Spoolman; without a time the id decides. A client can't set that time, it survives Spoolman upgrades and a move to another machine, and an id used again gets a new one (checked on 0.23.1, 0.25.0, 0.26.0 and 0.27.1). So the plugin never has to recognise a server: `/api/v1/info` has no identity, and addresses change. Neither the address nor its login is stored.
+
+- **A file with another filament's id** is not used: its edits are named, nothing of it enters the state, and the next sync writes the file again. Its edits are not sent to its own filament either: the state has no baseline for them, so an edit can't be told from old memory.
+- **A spool or filament number that means something else now** (another server, a number used again, a spool moved to another filament): the old preset goes and a new one is made under its own name, because OrcaSlicer 2.5 keeps the old one loaded. Filament slots don't follow: the same number is another physical spool.
+- **A save with an edit asks Spoolman for the spools first** (one request more, none for a save without an edit). If that fails, nothing is recorded and the next sync sends the edit.
+- **A sync also sends the edits of presets that are about to go,** before those that stay, so a shared edit that failed halfway is finished after its spool is archived. Where both were edited, the preset that stays wins.
+
+**Known gaps, accepted:**
+
+- Another server has the same spool number under the same preset name: an edit made before OrcaSlicer restarts reaches it. Way out: restart OrcaSlicer after changing the address.
+- A plugin preset saved over another one with "Save As" keeps the first one's id, so the edit is named and undone. Way out: set the values in the spool's own preset.
+- A name that passed on in several syncs without a restart: an edit for the same filament can be refused. Way out: restart, then change it again.
+- After a name passed on, a second window that saves only old values can cause a "not saved" message although nothing was edited. Restarting that window ends it.
+- 0.2.4 drops `meant_for` when it syncs, and has these bugs itself.
+
+**Rejected:** recognising the server by its address (a new IP would drop edits, a reused one would misdirect them), and checking only in `push_saved` (the next sync would still send the edit).

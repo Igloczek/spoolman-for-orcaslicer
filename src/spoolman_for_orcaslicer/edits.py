@@ -31,6 +31,10 @@ class Edits:
     unsure: list[str] = field(default_factory=list)  # settings where what the user changed isn't known
     restored: dict[str, Any] = field(default_factory=dict)  # saved from old memory: the values they had
 
+    @property
+    def labels(self) -> list[str]:
+        return [SYNCED[key[len(EXTRA_PREFIX) :]][0] for key in self.extra] + self.kept + self.unsure
+
 
 def is_text(key: str) -> bool:
     return SYNCED[key][1] == "text"
