@@ -8,11 +8,21 @@ from html import escape
 from pathlib import Path
 from typing import ClassVar
 
-from .config import BOOKING, DEFAULT_MACRO, DEFAULTS, LEGACY_KEYS, MODES, RESYNC_SECONDS
+from .config import BOOKING, DEFAULT_MACRO, DEFAULTS, LEGACY_KEYS, MODES, RESYNC_SECONDS, SYNCED
 from .files import json_object, readable_json, write_json
 from .gcode import clean_macro
 from .log import log
-from .orca_host import can_drive_orca, message, notify, orca, preset_in_memory, run_command, system_catalog
+from .orca_host import (
+    can_drive_orca,
+    message,
+    notify,
+    open_for_editing,
+    orca,
+    preset_in_memory,
+    run_command,
+    system_catalog,
+    update_open_preset,
+)
 from .pages import ICON_INLINE, LIVE_NOTE, SETTINGS_HTML
 from .presets import filament_folder, preset_path
 from .spoolman import Spoolman, SpoolmanError, normalize_url
@@ -97,6 +107,9 @@ def tell_long_wait() -> None:
     notify(WAIT_NOTE)
 
 
+OPEN_KEYS = (*SYNCED, "default_filament_colour")  # what a sync changes in a preset OrcaSlicer has loaded
+
+
 def import_into_orca(name: str) -> dict:
     """Load a preset file into the running OrcaSlicer; returns what it held."""
     # Import Configs reads a copy: importing the very file OrcaSlicer writes to would overwrite it
@@ -107,10 +120,15 @@ def import_into_orca(name: str) -> dict:
     copy = staging / source.name
     raw = source.read_bytes()
     copy.write_bytes(raw)
+    before = preset_in_memory(name, OPEN_KEYS) if open_for_editing(name, OPEN_KEYS) else None
     try:
         run_command("preset_import", {"path": str(copy), "on_conflict": "overwrite"})
     finally:
         copy.unlink(missing_ok=True)
+    is_open = open_for_editing(name, OPEN_KEYS)
+    if is_open and before:  # OrcaSlicer 2.6 updates the saved preset only; the open copy would keep the old values
+        now = preset_in_memory(name, OPEN_KEYS) or {}
+        update_open_preset({k: v for k, v in now.items() if v is not None and is_open[k] == before[k] != v})
     return json_object(raw) or {}
 
 

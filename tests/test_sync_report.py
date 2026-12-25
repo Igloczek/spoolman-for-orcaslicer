@@ -89,6 +89,7 @@ class SyncReport(unittest.TestCase):
             mock.patch.object(app, "run_command", lambda _name, args: copies.append(Path(args["path"]).read_bytes())),
             mock.patch.object(app.Plugin, "storage", folder),
             mock.patch.object(app.Plugin, "preset_folder", return_value=folder),
+            mock.patch.object(app, "open_for_editing", return_value=None),
             mock.patch.object(self.syncer, "loaded") as noted,
         ):
             report = Report(updated=["PLA"], written={"PLA": {"filament_flow_ratio": "0.93"}})

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import Any
 
 from .catalog import Catalog, SystemFilament
@@ -38,14 +39,26 @@ def system_catalog() -> Catalog:
     return Catalog(filaments, config_of)
 
 
-def preset_in_memory(name: str) -> dict[str, str] | None:
-    """The synced settings of a filament preset as OrcaSlicer has it loaded, without unsaved changes; None
+def preset_in_memory(name: str, keys: Iterable[str] = SYNCED) -> dict[str, str] | None:
+    """The synced settings (or `keys`) of a filament preset as OrcaSlicer has it loaded, without unsaved changes; None
     when it isn't loaded. A save writes these values, whatever a sync has put in the file since."""
     collection = orca.host.preset_bundle().filaments
     preset = collection.get_selected_preset()
     if preset is None or preset.name != name:  # find_preset returns the selected one with its unsaved changes
         preset = collection.find_preset(name)
-    return None if preset is None else {key: preset.config_value(key) for key in SYNCED}
+    return None if preset is None else {key: preset.config_value(key) for key in keys}
+
+
+def open_for_editing(name: str, keys: Iterable[str]) -> dict[str, str] | None:
+    """Settings of a filament preset with its unsaved changes; None when it isn't the one OrcaSlicer has open."""
+    preset = orca.host.preset_bundle().filaments.get_edited_preset()
+    return None if preset is None or preset.name != name else {key: preset.config_value(key) for key in keys}
+
+
+def update_open_preset(values: dict[str, str]) -> None:
+    """Change settings of the filament preset OrcaSlicer has open, as if the user had."""
+    for key, value in values.items():
+        orca.host.preset.filament.update(key, value)
 
 
 def can_drive_orca() -> bool:

@@ -28,6 +28,7 @@ Flow ratio, pressure advance, nozzle temperature and retraction edited in OrcaSl
 - **A change made in Spoolman while the plugin saves another setting stays.** With Spoolman 0.26 and newer, the plugin now sends only what you changed. Up to 0.25 Spoolman takes only the whole set of fields, so a change made within the same moment can still be lost.
 - **Two OrcaSlicer windows no longer overwrite each other's sync state.** When both synced at the same moment, values you had set per nozzle type for another printer could be lost. One window now waits for the other, and tells you when that takes long. On a drive that can't lock files (some network drives), sync in one window at a time.
 - **An edit you save while a sync runs is no longer overwritten.** The sync now checks each preset again right before it writes it, and leaves one you just saved for the next sync. One exception: if two spools shared a preset (see above), don't edit it until the first sync has finished.
+- **A preset you have selected gets the values a sync brings** (OrcaSlicer 2.6 nightlies). It kept the old ones, and saving the preset put them back in Spoolman. Changes you haven't saved yet stay.
 - **An edit is no longer lost when you archive its spool before the next sync.** The sync still sends it, as long as the filament has another active spool; otherwise it names the settings.
 
 ## 0.2.4 - 2026-12-24
