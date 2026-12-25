@@ -1016,6 +1016,20 @@ class VariantEdits(VariantsBase):
                     self.orca.save("Shared")
                     self.assertEqual([fid for fid, _ in self.spoolman.patches], [7])
 
+    def test_a_shared_profile_led_by_another_filament_without_a_restart(self):
+        """OrcaSlicer still writes the id of the filament that led before: the edit is the profile's."""
+        with self.shared_profile("Shared"):
+            self.spoolman.data[0]["archived"] = True
+            self.orca.sync()
+            self.assertEqual(self.profile("Shared")["filament_id"], "SPOOLMAN_7")
+            self.orca.edit("Shared", FLOW, "0.95", 0)
+            self.orca.save("Shared")
+            self.assertEqual(self.profile("Shared")["filament_id"], "SPOOLMAN_1")
+            self.assertEqual([fid for fid, _ in self.spoolman.patches], [7])
+            self.orca.sync()
+            self.assertEqual(self.profile("Shared")["filament_id"], "SPOOLMAN_7")
+            self.assertEqual([fid for fid, _ in self.spoolman.patches], [7])
+
     def test_a_waiting_list_survives_leaving_a_shared_profile(self):
         with self.shared_profile(self.WHITE) as (_, _, part):
             self.orca.edit(self.WHITE, FLOW, "0.95", 0)
