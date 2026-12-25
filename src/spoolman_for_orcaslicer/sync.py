@@ -109,6 +109,14 @@ def same_filaments(entry: dict, saved: dict) -> bool:
     return belongs(entry, saved) or (bool(meant) and meant == entry["meant_for"].get(preset_id(entry)))
 
 
+def for_same_filament(state: dict, saved: dict | None, target: Target) -> bool:
+    """Whether a preset file is the target's, or that of an earlier spool of the same filament."""
+    if not saved or saved.get("filament_id") == target.filament_id:
+        return bool(saved)
+    earlier = [e["meant_for"].get(saved.get("filament_id"), {}) for e in state.values() if belongs(e, saved)]
+    return any(in_common(meant, target.meant_for) for meant in earlier)
+
+
 def holds_settings_of(entry: dict, saved: dict) -> bool:
     """Whether a preset file has this entry's settings: OrcaSlicer may still write the id the preset had before
     its shared profile got another first filament, or its name another spool of the same filament."""
@@ -347,8 +355,7 @@ class Syncer:
                             "rename it to let the plugin manage this spool"
                         )
                 there = read_preset(old_path)
-                same = there and there.get("filament_id") == target.filament_id
-                saved, edits = found.get(target.key) or (there if same else None, [])
+                saved, edits = found.get(target.key) or (there if for_same_filament(state, there, target) else None, [])
                 built, parent, preset = build(name, saved, edits)
             except SpoolmanError as exc:
                 report.errors.append(str(exc))

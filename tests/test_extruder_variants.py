@@ -1306,6 +1306,26 @@ class VariantEdits(VariantsBase):
                 preset = self.profile(self.edited)
                 self.assertEqual((preset["filament_id"], preset["filament_start_gcode"]), ("SPOOLMAN_S9", ["G1 X1"]))
 
+    def test_a_setting_without_a_field_from_before_the_name_passes_on(self):
+        """The new spool's preset takes it over, unless it is of another filament."""
+        for fid, kept in ((1, ["G1 X1"]), (7, None)):
+            for notify in (True, False):
+                for write in (None, 1, 2, 3):
+                    with self.subTest(fid=fid, notify=notify, write=write):
+                        self.tearDown()
+                        self.setUp()
+                        self.orca.memory[self.edited]["filament_start_gcode"] = ["G1 X1"]
+                        self.orca.save(self.edited, notify=notify)
+                        self.spoolman.data[1]["archived"] = True
+                        self.add_spool(9, fid)
+                        if write:
+                            self.stop_sync(self.orca, write)
+                        for _ in range(2):
+                            self.orca.sync()
+                        preset = self.profile(self.edited)
+                        self.assertEqual(preset["filament_id"], "SPOOLMAN_S9")
+                        self.assertEqual(preset.get("filament_start_gcode"), kept)
+
     def test_a_shared_profile_with_a_new_name_and_lead_after_a_stopped_sync(self):
         for write in (1, 2):
             with self.subTest(write=write):

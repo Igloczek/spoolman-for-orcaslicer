@@ -1,6 +1,6 @@
 # An edit belongs to the filaments its preset was made for
 
-**Decision (#47, #48, #52, #54):** an edit in OrcaSlicer goes to the filaments its preset was made for and whoever shares an `Orca: Profile` with them in Spoolman at that moment. Not to a preset name, a spool number or a server address: each of those can pass to something else. If those filaments are gone, or no longer share one profile, nothing is sent and the plugin names the settings.
+**Decision (#47, #48, #52, #54):** an edit in OrcaSlicer goes to the filaments its preset was made for and whoever shares an `Orca: Profile` with them in Spoolman at that moment. Not to a preset name, a spool number or a server address: each of those can pass to something else. A shared profile's preset stays that profile's: its edits go to whoever is in it, as long as one filament it was made for is. If those filaments are gone, or all left for different profiles, nothing is sent and the plugin names the settings.
 
 **State:** each entry has `meant_for`, by the `filament_id` a preset file can carry: `{"SPOOLMAN_S4": {"1": "<registered>"}}`. Per spool that is the spool's filament, per filament every member of the shared profile. An id the preset had before stays in it while it has a filament in common with the current one: OrcaSlicer writes the old id until it restarts, and after a new lead filament or a second spool of the same filament that edit is right. State without the key (0.2.4 and older) gets it from `shares_with`, without times.
 
@@ -9,6 +9,7 @@
 - **A file with another filament's id** is not used: its edits are named, nothing of it enters the state, and the next sync writes the file again. Its edits are not sent to its own filament either: the state has no baseline for them, so an edit can't be told from old memory.
 - **A spool or filament number that means something else now** (another server, a number used again, a spool moved to another filament): the old preset goes and a new one is made under its own name, because OrcaSlicer 2.5 keeps the old one loaded. Filament slots don't follow, also in OrcaSlicer 2.6: on another server the same number is another physical spool. For a spool moved to another filament it is the same one, and picking the slot again is the accepted cost.
 - **A save with an edit asks Spoolman for the spools first** (one request more, none for a save without an edit). If that fails, nothing is recorded and the next sync sends the edit.
+- **A setting without a Spoolman field** stays in the preset when another spool of the same filament takes its name, unless the system profile sets it too. For another filament it goes.
 - **A sync also sends the edits of presets that are about to go,** before those that stay, so a shared edit that failed halfway is finished after its spool is archived. Where both were edited, the preset that stays wins. An unsent edit of a filament that has joined a shared profile since goes to everyone in it, as one saved just after joining does.
 
 **Known gaps, accepted:**
