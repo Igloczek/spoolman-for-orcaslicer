@@ -127,6 +127,12 @@ def holds_settings_of(entry: dict, saved: dict) -> bool:
     return in_common(meant_for.get(saved["filament_id"], {}), meant_for.get(preset_id(entry), {}))
 
 
+def saved_again(path: Path, there: dict | None, saved: dict | None) -> bool:
+    """Whether OrcaSlicer saved this preset after the sync read it, the first (`saved`) or the second time."""
+    now = read_preset(path)
+    return bool(now) and (now != there or (bool(saved) and now != saved))
+
+
 WAIT_NOTE = "Spoolman: waiting for another OrcaSlicer window to finish its sync. If this lasts, close that window."
 
 
@@ -465,9 +471,8 @@ class Syncer:
             target, entry, build, rename, name, path, old_name, old_path, saved, there, edits, built, parent, preset = (
                 write
             )
-            now = read_preset(old_path)
-            if now and (now != there or (saved and now != saved)):
-                new_state[target.key] = unwritten[target.key]  # saved in OrcaSlicer meanwhile: the next sync takes it
+            if saved_again(old_path, there, saved):
+                new_state[target.key] = unwritten[target.key]  # the next sync takes the edit
                 continue
             renamed = False
             if rename:
@@ -481,6 +486,9 @@ class Syncer:
                 else:
                     path.unlink(missing_ok=True)
                     report.stale += 1
+                    if saved_again(old_path, there, saved):  # unsaved edits can be why the rename failed
+                        new_state[target.key] = unwritten[target.key]
+                        continue
                     name, path = old_name, old_path
                     built, parent, preset = build(name, saved, edits)
             new_state[target.key] = {

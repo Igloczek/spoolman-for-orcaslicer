@@ -1001,6 +1001,21 @@ class VariantEdits(VariantsBase):
                         self.assert_file(name, "17", SPEED)
                     self.assertFalse(self.syncer().sync().changed)
 
+    def test_an_edit_saved_during_a_rename_that_fails_is_kept(self):
+        self.spoolman.data[1]["remaining_weight"] = 250.0
+
+        def rename_live(*_):
+            self.orca.edit(self.edited, FLOW, "0.95")
+            self.orca.save(self.edited, notify=False)
+            return False
+
+        syncer = self.orca.syncer()
+        syncer.rename_live = rename_live
+        syncer.sync(live=True)
+        self.orca.sync()
+        self.assertEqual(self.in_spoolman(), "0.95")
+        self.assertEqual(sorted(p.stem for p in self.files.glob("*.json")), sorted([self.edited, self.sibling]))
+
     def test_noting_what_orcaslicer_loaded_waits_for_the_other_window(self):
         """Neither starts while another window has the lock."""
         lock = self.state.with_name("state.lock")

@@ -50,5 +50,5 @@ def one_window(path: Path, long_wait: Callable[[], None]) -> Iterator[None]:
                     long_wait()
                 time.sleep(LOCK_POLL_SECONDS)
         except OSError as exc:
-            log(f"can't lock {path.name}, so don't sync in two OrcaSlicer windows at once: {exc}")
+            log(f"can't lock {path.name}, so two OrcaSlicer windows at once aren't kept apart: {exc}")
         yield
