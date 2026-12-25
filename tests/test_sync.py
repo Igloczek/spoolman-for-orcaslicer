@@ -652,6 +652,68 @@ class SpoolProfiles(Base):
         self.assertEqual(p["default_filament_colour"], ["#FF0000"])
         self.assertEqual(p["filament_settings_id"], ["JAYO PLA+ Red · 400 g"])
 
+    def presets(self):
+        return {p.stem: self.profile(p.stem)["filament_id"] for p in self.files.glob("*.json")}
+
+    def test_a_new_spool_does_not_take_the_outdated_name_of_another(self):
+        """OrcaSlicer 2.5 can't rename: spool 4 keeps "550 g" after a print, and a new spool has 550 g."""
+        self.syncer().sync()
+        kept = self.presets()
+        self.spoolman.data[0]["remaining_weight"] = 400.0
+        new = {**copy.deepcopy(self.spoolman.data[0]), "id": 21, "remaining_weight": 550.0}
+        self.spoolman.data.append(new)
+        report = self.syncer().sync()
+        presets = self.presets()
+        self.assertEqual({name: presets.get(name) for name in kept}, kept)
+        self.assertEqual(sorted(presets.values()), ["SPOOLMAN_S18", "SPOOLMAN_S21", "SPOOLMAN_S4", "SPOOLMAN_S7"])
+        self.assertEqual((len(report.created), report.updated), (1, []))
+        for _ in range(2):
+            self.assertFalse(self.syncer().sync().changed)
+        self.assertEqual(self.presets(), presets)
+
+    def test_spools_that_already_share_a_preset_get_one_each(self):
+        """What 0.2.4 left behind: both state entries have one name, and the file is the newer spool's."""
+        self.syncer().sync()
+        name = "JAYO PLA+ Black · 550 g"
+        self.spoolman.data[0]["remaining_weight"] = 400.0
+        self.spoolman.data.append({**copy.deepcopy(self.spoolman.data[0]), "id": 21, "remaining_weight": 550.0})
+        state = json.loads(self.state.read_text(encoding="utf-8"))
+        file = {**self.profile(name), "filament_id": "SPOOLMAN_S21"}
+        entry = copy.deepcopy(state["spool:4"])
+        entry["built"]["filament_id"] = "SPOOLMAN_S21"
+        for old in (entry, state["spool:4"]):
+            old.pop("meant_for", None)
+        state["spool:21"] = entry
+        self.state.write_text(json.dumps(state), encoding="utf-8")
+        (self.files / f"{name}.json").write_text(json.dumps(file), encoding="utf-8")
+        self.syncer().sync()
+        presets = self.presets()
+        self.assertEqual(sorted(presets.values()), ["SPOOLMAN_S18", "SPOOLMAN_S21", "SPOOLMAN_S4", "SPOOLMAN_S7"])
+        self.assertFalse(self.syncer().sync().changed)
+        self.assertEqual(self.presets(), presets)
+
+    def test_a_new_filament_does_not_take_the_outdated_name_of_another(self):
+        """One preset per filament: filament 4 was renamed in Spoolman, and a new one has its old name."""
+
+        def sync():
+            syncer = self.syncer()
+            syncer.per_spool = False
+            return syncer.sync()
+
+        for data in self.spoolman.data:
+            data["filament"]["extra"] = {}
+        sync()
+        kept = self.presets()
+        black = copy.deepcopy(self.spoolman.data[0])
+        self.spoolman.data[0]["filament"]["name"] = "Jet Black"
+        black["id"], black["filament"]["id"] = 21, 9
+        self.spoolman.data.append(black)
+        sync()
+        presets = self.presets()
+        self.assertEqual({name: presets.get(name) for name in kept}, kept)
+        self.assertEqual(sorted(presets.values()), ["SPOOLMAN_4", "SPOOLMAN_7", "SPOOLMAN_9"])
+        self.assertFalse(sync().changed)
+
     def test_grams_change_renames_only_when_live(self):
         self.syncer().sync()
         self.spoolman.data[1]["remaining_weight"] = 300.2
