@@ -6,11 +6,14 @@ import hashlib
 import json
 import re
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
 from .config import BOOKED_DAYS, DEFAULT_MACRO, ID_PREFIX
 from .files import read_own_json, write_json
+from .lock import one_window
 from .log import log
 from .naming import share_key
 from .spoolman import Spoolman, SpoolmanError
@@ -21,6 +24,8 @@ BLOCK_END = "; <<< spoolman active spool"
 TOOL_CHANGE = re.compile(r"^T(\d+)\s*(?:;.*)?$")
 FILAMENT_IDS = re.compile(r"^;\s*filament_ids\s*=\s*(.*)$")
 FILAMENT_COLOURS = re.compile(r"^;\s*filament_colour\s*=\s*(.*)$")
+
+LEDGER_WAIT_SECONDS = 0.5  # a window holds the lock only while it reads and writes the file
 
 
 def split_list(raw: Any) -> list[str]:
@@ -239,16 +244,16 @@ def book_estimate(
 
     The ledger has each tool before its request goes out, as <fingerprint>:<tool>?<spool>, and without
     the ?<spool> once it is booked. When booking stops halfway, or an answer gets lost, the next export of
-    the same G-code books only the tools that certainly aren't booked and names those that may be."""
+    the same G-code books only the tools that certainly aren't booked and names those that may be.
+
+    Another OrcaSlicer window may book at the same time, so every change goes into the ledger as it is by
+    then, and a tool that window has started on is left to it."""
     tools = [t for t, i in enumerate(filament_ids) if (spool_of_preset(i), filament_of_preset(i)) != (None, None)]
     if not tools:
         return []
     now = time.time() if now is None else now
-    ledger = {
-        k: v
-        for k, v in (read_own_json(ledger_path) or {}).items()
-        if isinstance(v, (int, float)) and now - v < BOOKED_DAYS * 86400
-    }
+    ledger_file = Ledger(ledger_path, now)
+    ledger = ledger_file.read()
     fingerprint = gcode_fingerprint(lines)
     if fingerprint in ledger:
         return []
@@ -262,33 +267,34 @@ def book_estimate(
         return []
     checks = [check_spool(spool, grams.get(tool, 0)) for tool, spool in unconfirmed.items()]
     earlier = ". ".join(["an earlier booking of this print wasn't confirmed", *checks]) if checks else ""
-    ledger_path.parent.mkdir(parents=True, exist_ok=True)
-    booked = []
+    booked, taken = [], False
     for tool, part in parts.items():
         if part in ledger or tool in unconfirmed:
             continue
         pending = f"{part}?{spools[tool]}"
-        ledger[pending] = now
         use = f"{grams[tool]:.1f} g to spool {spools[tool]}"
         todo = ""
         try:
-            write_json(ledger_path, ledger)
+            with ledger_file.changes() as ledger:
+                started = [key for key in ledger if key == fingerprint or key.partition("?")[0] == part]
+                if not started:
+                    ledger[pending] = now
+            if started:
+                taken = True
+                continue
             spoolman.use(spools[tool], grams[tool])
         except OSError as exc:  # the save failed, nothing was sent
             error = exc
         except SpoolmanError as exc:
             error = exc
             if exc.refused:
-                del ledger[pending]
-                failed = save_error(ledger_path, ledger)
+                failed = ledger_file.refused(pending)
                 if failed:
                     todo = f". Book {use} in Spoolman yourself: the next export will skip it ({failed})"
             else:
                 todo = f". {check_spool(spools[tool], grams[tool])}"
         else:
-            del ledger[pending]
-            ledger[part] = now
-            save_error(ledger_path, ledger)  # when it fails, the next export asks to check the spool
+            ledger_file.booked(pending, part)  # when it fails, the next export asks to check the spool
             booked.append((tool, spools[tool], grams[tool]))
             continue
         if earlier:
@@ -296,16 +302,18 @@ def book_estimate(
         if not booked and not todo:
             raise error
         raise BookedInPartError(f"{error}{todo}{booked_list('Booked before that', booked)}") from error
-    ours = {key: at for key, at in ledger.items() if key.startswith(f"{fingerprint}:")}
-    done = {key: at for key, at in ledger.items() if key not in ours}
-    tried = {key.partition("?")[0]: at for key, at in ours.items()}  # an unconfirmed one is reported once
-    if all(f"{fingerprint}:{tool}" in tried for tool in tools if grams.get(tool)):
-        done[fingerprint] = now
-    else:  # a filament without a spool now may have one at the next export
-        done.update(tried)
-    failed = save_error(ledger_path, done)
-    if failed:
-        log(f"couldn't tidy up the list of booked prints: {failed}")
+    try:
+        with ledger_file.changes() as ledger:
+            ours = {key: ledger.pop(key) for key in list(ledger) if key.startswith(f"{fingerprint}:")}
+            tried = {key.partition("?")[0]: at for key, at in ours.items()}  # an unconfirmed one is reported once
+            if taken:
+                ledger.update(ours)
+            elif all(f"{fingerprint}:{tool}" in tried for tool in tools if grams.get(tool)):
+                ledger[fingerprint] = now
+            else:  # a filament without a spool now may have one at the next export
+                ledger.update(tried)
+    except OSError as exc:
+        log(f"couldn't tidy up the list of booked prints: {exc}")
     if earlier:
         raise BookedInPartError(earlier + booked_list("Booked now", booked))
     return booked
@@ -319,12 +327,52 @@ def booked_list(label: str, booked: list[tuple[int, int, float]]) -> str:
     return f". {label}: " + ", ".join(f"{g:.1f} g to spool {s}" for _, s, g in booked) if booked else ""
 
 
-def save_error(path: Path, data: dict) -> OSError | None:
-    try:
-        write_json(path, data)
-    except OSError as exc:
-        return exc
-    return None
+class Ledger:
+    """The list of booked prints, as one export changes it."""
+
+    def __init__(self, path: Path, now: float):
+        self.path, self.now = path, now
+        self.wait = LEDGER_WAIT_SECONDS
+        self.done: dict[str, str] = {}  # what this export has booked: the key before and after
+
+    def read(self) -> dict[str, float]:
+        return {
+            k: v
+            for k, v in (read_own_json(self.path) or {}).items()
+            if isinstance(v, (int, float)) and self.now - v < BOOKED_DAYS * 86400
+        }
+
+    @contextmanager
+    def changes(self) -> Iterator[dict[str, float]]:
+        """The ledger as it is now, to change; it is saved at the end, with what an earlier save missed. An
+        export never waits long for another window that hangs, and only once."""
+        started = time.monotonic()
+        with one_window(self.path.with_name("booked.lock"), lambda: None, wait=self.wait):
+            if time.monotonic() - started >= self.wait:
+                self.wait = 0
+            ledger = self.read()
+            for pending, part in self.done.items():
+                if ledger.pop(pending, None):
+                    ledger[part] = self.now
+            yield ledger
+            write_json(self.path, ledger)
+
+    def booked(self, pending: str, part: str) -> None:
+        self.done[pending] = part
+        try:
+            with self.changes():
+                pass
+        except OSError as exc:
+            log(f"couldn't save the list of booked prints: {exc}")
+
+    def refused(self, pending: str) -> str:
+        """Why the next export will skip this spool although it isn't booked; empty when it won't."""
+        try:
+            with self.changes() as ledger:
+                known = ledger.pop(pending, None)
+        except OSError as exc:
+            return str(exc)
+        return "" if known else "another OrcaSlicer window exported this print too"
 
 
 def read_gcode(path: Path) -> list[str]:

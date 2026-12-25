@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import errno
+import math
 import os
 import time
 from collections.abc import Callable, Iterator
@@ -46,17 +47,18 @@ def open_lock(path: Path) -> BinaryIO | None:
 
 
 @contextmanager
-def one_window(path: Path, long_wait: Callable[[], None]) -> Iterator[None]:
+def one_window(path: Path, long_wait: Callable[[], None], wait: float = math.inf) -> Iterator[None]:
     """Wait until no other window has this lock, and hold it. Where that can't be done (some network drives,
     a lock file of another account), go on without: the plugin works, only two windows at the same moment
-    aren't kept apart. `long_wait` is called once when the other window takes long: it may hang."""
+    aren't kept apart. `long_wait` is called once when the other window takes long: it may hang. After
+    `wait` seconds go on without the lock too."""
     file = open_lock(path)
     with file or nullcontext():
-        tell_at: float | None = time.monotonic() + LONG_WAIT_SECONDS
+        started, told = time.monotonic(), False
         try:
-            while file and not try_lock(file):
-                if tell_at and time.monotonic() > tell_at:
-                    tell_at = None
+            while file and not try_lock(file) and time.monotonic() - started < wait:
+                if not told and time.monotonic() - started > LONG_WAIT_SECONDS:
+                    told = True
                     long_wait()
                 time.sleep(LOCK_POLL_SECONDS)
         except OSError as exc:
