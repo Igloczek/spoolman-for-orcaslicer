@@ -26,6 +26,17 @@
       "at": "2026-12-25T15:46:17Z",
       "by": "Chief of staff",
       "action": "init"
+    },
+    {
+      "at": "2026-12-25T15:46:21Z",
+      "by": "Chief of staff",
+      "action": "our own issue (Found in the review of #57 (https://github.com/Igloczek/spoolman-for-orcaslicer/pull/57) and reproduced only with the test suite's stand-in for Spoolman; no user reported it.)"
     }
-  ]
+  ],
+  "own": {
+    "at": "2026-12-25T15:46:21Z",
+    "by": "Chief of staff",
+    "evidence": "Found in the review of #57 (https://github.com/Igloczek/spoolman-for-orcaslicer/pull/57) and reproduced only with the test suite's stand-in for Spoolman; no user reported it.",
+    "reporterWas": "Igloczek"
+  }
 }
