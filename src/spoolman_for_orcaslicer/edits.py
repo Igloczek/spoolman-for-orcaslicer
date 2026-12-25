@@ -20,6 +20,7 @@ from .config import EXTRA_PREFIX, SYNCED
 from .values import canonical, decode_extra, encode_extra, per_variant, same_setting
 
 UNSET = ("", "nil", None)
+REPLACED = "replaced"  # among the sessions: the values of a preset file a sync is about to write
 SESSION_DAYS = 30  # an OrcaSlicer not heard from for this long is closed
 
 
@@ -98,10 +99,19 @@ def take_edits(
     sessions = entry.setdefault("sessions", {})
     file, own = (dict(entry.get(k) or {}) for k in ("file", "own"))
 
-    def keep_unsent(key: str, now: Any) -> None:
+    def record(key: str, now: Any, wrote: str | None) -> None:
+        """The file has a new value: every OrcaSlicer but the one that wrote it still has the earlier one."""
+        for name, other in sessions.items():
+            if name == wrote:
+                other["holds"].pop(key, None)
+            elif key in file:
+                other["holds"].setdefault(key, file[key])
+        file[key] = now
+
+    def keep_unsent(key: str, now: Any, wrote: str | None) -> None:
         earlier = own.get(key, {"was": file[key]} if just_saved and key in file else {})
         own[key] = {"list": now, "base": now, **{k: earlier[k] for k in ("value", "was") if k in earlier}}
-        file[key] = now
+        record(key, now, wrote)
         result.unsure.append(SYNCED[key][0])
 
     for key, now in saved.items():
@@ -111,24 +121,25 @@ def take_edits(
         known = key in file
         if known and equal(key, now, file[key]):
             continue
-        if known and key not in own and equal(key, now, built[key]):  # an older version of the plugin sent it
-            file[key] = now
-            continue
         ours = in_memory is not None and equal(key, now, in_memory.get(key))
+        wrote = session if ours and just_saved else None
+        if known and key not in own and equal(key, now, built[key]):  # an older version of the plugin sent it
+            record(key, now, wrote)
+            continue
         if known and in_old_memory(entry, key, now, session if ours else None):
             result.restored[key] = file[key]
             continue
         several = len(per_variant(now, is_text(key))) > 1
         if not known:
             if equal(key, now, built[key]):
-                file[key] = now
+                record(key, now, wrote)
                 continue
             # The first look at a setting, after an update of the plugin: whether the user edited it or
             # OrcaSlicer wrote it from old memory, and what Spoolman held then, is not known.
-            keep_unsent(key, now)
+            keep_unsent(key, now, wrote)
             continue
         elif session not in sessions or not ours:
-            keep_unsent(key, now)
+            keep_unsent(key, now, wrote)
             continue
         else:
             in_use = key in own and equal(key, own[key]["list"], file[key])
@@ -136,12 +147,7 @@ def take_edits(
             bases = {name: s["holds"].get(key, in_file) for name, s in sessions.items()}
             base = bases[session]
             writers = [] if just_saved else bases.values()
-            for name, other in sessions.items():
-                if name == session and just_saved:
-                    other["holds"].pop(key, None)
-                else:
-                    other["holds"].setdefault(key, file[key])
-            file[key] = now
+            record(key, now, wrote)
         own.pop(key, None)
         shared, value = shared_value(key, now, base, profile.get(key))
         sure = True
@@ -199,7 +205,7 @@ def remember(entry: dict, preset: dict, session: str, in_memory: dict | None) ->
     sessions = {
         name: {"seen": known["seen"], "holds": {k: known["holds"].get(k, file.get(k)) for k in SYNCED}}
         for name, known in (entry.get("sessions") or {}).items()
-        if name != session and known["seen"] > oldest
+        if name not in (session, REPLACED) and known["seen"] > oldest
     }
     sessions[session] = {"seen": time.time(), "holds": in_memory or {}}
     for known in sessions.values():
@@ -209,3 +215,12 @@ def remember(entry: dict, preset: dict, session: str, in_memory: dict | None) ->
             if k in SYNCED and k in preset and v is not None and not equal(k, v, preset[k])
         }
     entry.update(file={k: preset[k] for k in SYNCED if k in preset}, sessions=sessions)
+
+
+def before_writing(entry: dict, preset: dict, saved: dict | None) -> dict:
+    """The entry to store until `preset` is written: if the sync stops before that, the values in the file
+    (`saved`) are old ones and no edits."""
+    holds = {k: v for k, v in (saved or {}).items() if k in SYNCED and k in preset and not equal(k, v, preset[k])}
+    if not holds:
+        return entry
+    return {**entry, "sessions": {**entry["sessions"], REPLACED: {"seen": time.time(), "holds": holds}}}

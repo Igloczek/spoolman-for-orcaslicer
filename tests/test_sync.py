@@ -333,8 +333,14 @@ class OrcaCloud(Base):
         self.syncer().sync()
         self.assertEqual((read_info(info)["sync_info"], read_info(info)["setting_id"]), ("update", "PCLOUD"))
 
-    def test_presets_are_loaded_even_when_the_state_cannot_be_saved(self):
+    def test_no_preset_is_written_when_the_state_cannot_be_saved(self):
         with mock.patch.object(Syncer, "save_state", side_effect=OSError("disk full")):
+            report = self.syncer().sync()
+        self.assertEqual(report.errors, ["Couldn't save the sync state, so no preset was changed: disk full"])
+        self.assertFalse(report.changed or list(self.files.glob("*.json")))
+
+    def test_presets_are_loaded_even_when_the_state_cannot_be_saved_after_them(self):
+        with mock.patch.object(Syncer, "save_state", side_effect=[None, OSError("disk full")]):
             report = self.syncer().sync()
         self.assertEqual(report.errors, ["Couldn't save the sync state: disk full"])
         self.assertIn(self.NAME, report.created)

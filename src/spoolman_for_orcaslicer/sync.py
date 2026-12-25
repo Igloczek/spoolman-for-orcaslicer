@@ -9,7 +9,7 @@ from pathlib import Path
 
 from .catalog import Catalog
 from .config import EXTRA_PREFIX, SYNCED
-from .edits import Edits, equal, in_old_memory, opened, remember, take_edits, with_own_values
+from .edits import Edits, before_writing, equal, in_old_memory, opened, remember, take_edits, with_own_values
 from .files import read_json, read_own_json, write_json
 from .log import log
 from .naming import Target, targets_for
@@ -121,7 +121,14 @@ class Syncer:
         return take_edits(entry, saved, in_memory, profile, fields, self.session, just_saved)
 
     def state(self) -> dict:
-        return read_own_json(self.state_path) or {}
+        """The sync state. A rename that broke off after OrcaSlicer had deleted the old preset is done."""
+        state = read_own_json(self.state_path) or {}
+        for entry in state.values():
+            new = entry.get("renaming")
+            if new and preset_path(self.folder, new).exists() and not preset_path(self.folder, entry["name"]).exists():
+                entry["name"] = new
+                del entry["renaming"]
+        return state
 
     def save_state(self, state: dict) -> None:
         self.state_path.parent.mkdir(parents=True, exist_ok=True)
@@ -151,6 +158,10 @@ class Syncer:
         """
         report = Report()
         state = self.state()
+        # A rename that broke off earlier: the old preset stays, the new one is removed below.
+        for entry in [e for e in state.values() if "renaming" in e]:
+            new = entry.pop("renaming")
+            state[f"renaming:{new}"] = {"name": new}
         spools = self.spoolman.spools()
         fields = self.spoolman.fields()
         report.fields_added = self.spoolman.add_missing_fields(fields)
@@ -167,7 +178,6 @@ class Syncer:
         pushed: dict[int, dict] = {}
         pushed_by: dict[tuple[int, str], str] = {}
         found: dict[str, tuple[dict | None, list[str]]] = {}
-        unsaved = False
         for target in targets:
             known = state.get(target.key, {})
             if not known.get("name") or known.get("removed"):
@@ -179,12 +189,13 @@ class Syncer:
             if not is_ours(path):
                 continue
             saved = read_preset(path)
-            found[target.key] = (saved, edits_in(saved, known.get("built")))
+            edited = edits_in(saved, known.get("built"))
+            if "writing" in known:  # the sync that wrote it broke off: only what differs from that too
+                edited = [k for k in edits_in(saved, known["writing"]) if k in edited]
+            found[target.key] = (saved, edited)
             if not saved:
                 continue
             edits = self.take_edits(known, saved, fields, just_saved=False)
-            if edits != Edits():
-                unsaved = True
             self.push(target.shares_with, known["name"], edits, report)
             for key, value in edits.extra.items():
                 for fid in target.shares_with:
@@ -196,11 +207,11 @@ class Syncer:
                     earlier[key] = value
                     pushed_by[fid, key] = known["name"]
 
-        # Values that wait for another printer leave the preset file below, so they are saved here first.
-        if unsaved:
-            self.save_state(state)
-
+        # Nothing is written before the state knows of it: a sync that breaks off would otherwise take its
+        # own presets for edits. `unwritten` is that state, and `writes` what follows.
         new_state: dict[str, dict] = {}
+        unwritten = dict(state)
+        writes: list[tuple] = []
         for target in targets:
             known = state.get(target.key, {})
             old_name = None if known.get("removed") else known.get("name")
@@ -244,27 +255,43 @@ class Syncer:
                     new_state[target.key] = known
                 continue
 
+            remember(entry, preset, self.session, memory[target.key])
+            unwritten[target.key] = {
+                **before_writing(entry, preset, saved),
+                "name": old_name if rename else name,
+                "parent": parent,
+                "built": known.get("built") or {},
+                "writing": built,
+                "shares_with": target.shares_with,
+                **({"renaming": name} if rename else {}),
+            }
+
+            writes.append(
+                (target, entry, build, rename, name, path, old_name, old_path, saved, edits, built, parent, preset)
+            )
+
+        try:
+            self.save_state(unwritten)
+        except OSError as exc:
+            report.errors.append(f"Couldn't save the sync state, so no preset was changed: {exc}")
+            report.updated += [n for n in replaced if n in self.names(state)]
+            return report
+        for write in writes:
+            target, entry, build, rename, name, path, old_name, old_path, saved, edits, built, parent, preset = write
+            renamed = False
             if rename:
                 save_preset(path, preset)  # a new preset, and a new Orca Cloud copy
-                if self.rename_live(old_name, name):
+                renamed = self.rename_live(old_name, name)
+                if renamed:
                     remove_preset(old_path)  # usually gone already with OrcaSlicer's delete
                     report.renamed.append(f"{old_name} → {name}")
                     report.loaded.append(name)
                     remember(entry, preset, self.session, preset)
-                    new_state[target.key] = {
-                        **entry,
-                        "name": name,
-                        "parent": parent,
-                        "built": built,
-                        "shares_with": target.shares_with,
-                    }
-                    continue
-                path.unlink(missing_ok=True)
-                report.stale += 1
-                name, path = old_name, old_path
-                built, parent, preset = build(name, saved, edits)
-
-            remember(entry, preset, self.session, memory[target.key])
+                else:
+                    path.unlink(missing_ok=True)
+                    report.stale += 1
+                    name, path = old_name, old_path
+                    built, parent, preset = build(name, saved, edits)
             new_state[target.key] = {
                 **entry,
                 "name": name,
@@ -273,7 +300,7 @@ class Syncer:
                 "shares_with": target.shares_with,
             }
             # A preset an earlier version wrote in the system's encoding is one OrcaSlicer can't read.
-            if saved == preset and old_path == path and read_json(path) == saved:
+            if renamed or (saved == preset and old_path == path and read_json(path) == saved):
                 continue
             if old_path != path:
                 old_path.unlink(missing_ok=True)

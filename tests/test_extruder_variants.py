@@ -4,6 +4,7 @@ The fixture is a preset file OrcaSlicer 2.5.4 wrote after only one setting, whic
 was changed: every other setting comes back as it was, but as a list.
 """
 
+import contextlib
 import copy
 import json
 import os
@@ -760,6 +761,221 @@ class VariantEdits(VariantsBase):
         self.syncer().sync()
         self.assert_file(self.edited, tuned)
 
+    def stop_sync(self, orca, writes, after=True, error=KeyboardInterrupt, **syncer):
+        """A sync that stops at a write (1 is the first save of the state), after it or instead of it."""
+        module, left = sys.modules[Syncer.__module__], [writes]
+
+        def stops(write):
+            def wrapped(*args):
+                left[0] -= 1
+                if left[0] == 0 and not after:
+                    raise error
+                write(*args)
+                if left[0] == 0:
+                    raise error
+
+            return wrapped
+
+        live = syncer.pop("live", False)
+        stopped = orca.syncer()
+        vars(stopped).update(syncer)
+        stopped.save_state = stops(stopped.save_state)
+        try:
+            with mock.patch.object(module, "save_preset", stops(module.save_preset)):
+                return stopped.sync(live)
+        except KeyboardInterrupt:
+            return None
+
+    def for_each_stop(self, check, writes=4):
+        for after in (True, False):
+            for write in range(1 if after else 2, writes + 1):
+                with self.subTest(write=write, after=after):
+                    self.tearDown()
+                    self.setUp()
+                    check(write, after)
+
+    def test_a_stopped_sync_is_no_edit_of_the_profile(self):
+        """Another printer's profile has one speed."""
+
+        def check(write, after):
+            self.profile_values[SPEED] = "15"
+            self.stop_sync(self.orca, write, after)
+            self.orca.restart()
+            for _ in range(2):
+                self.orca.sync()
+                self.orca.save(self.edited)
+                self.assertEqual((self.in_spoolman(SPEED), self.spoolman.patches), (None, []))
+
+        self.for_each_stop(check)
+
+    def test_a_stopped_sync_brings_no_old_value_back(self):
+        def check(write, after):
+            self.set_in_spoolman("0.95")
+            self.orca.sync()
+            self.orca.restart()
+            self.set_in_spoolman("0.93")
+            self.stop_sync(self.orca, write, after)
+            self.set_in_spoolman("0.90")
+            self.orca.restart()
+            for _ in range(2):
+                self.orca.save(self.edited)
+                self.orca.sync()
+                self.assertEqual((self.in_spoolman(), self.spoolman.patches), ("0.90", []))
+                self.assert_file(self.edited, "0.90")
+
+        self.for_each_stop(check)
+
+    def test_a_list_spoolman_overruled_in_a_stopped_sync_is_not_sent(self):
+        """Also when no OrcaSlicer had the preset loaded."""
+
+        def check(write, after):
+            self.orca.edit(self.edited, FLOW, "0.95", 0)
+            self.orca.save(self.edited)
+            self.orca.sync()
+            self.spoolman.patches.clear()
+            self.orca.memory = {}
+            self.orca.sync()
+            self.set_in_spoolman("0.91")
+            self.stop_sync(self.orca, write, after)
+            self.orca.restart()
+            for _ in range(2):
+                self.orca.save(self.edited)
+                self.orca.sync()
+                self.assertEqual((self.in_spoolman(), self.spoolman.patches), ("0.91", []))
+                self.assert_file(self.edited, "0.91")
+
+        self.for_each_stop(check)
+
+    def test_a_stopped_sync_does_not_freeze_a_setting_without_a_field(self):
+        def check(write, after):
+            for density in (1.31, 1.27):
+                for data in self.spoolman.data:
+                    data["filament"]["density"] = density
+                if density == 1.31:
+                    self.stop_sync(self.orca, write, after)
+                    self.orca.restart()
+            self.orca.sync()
+            for name in (self.edited, self.sibling):
+                self.assertEqual(float(self.profile(name)["filament_density"][0]), 1.27)
+
+        self.for_each_stop(check)
+
+    def test_a_state_that_cannot_be_saved(self):
+        """At the first save nothing is written yet; at the second the presets are."""
+        for write in (1, 4):
+            with self.subTest(write=write):
+                self.tearDown()
+                self.setUp()
+                self.profile_values[SPEED] = "15"
+                self.set_in_spoolman("0.93")
+                report = self.stop_sync(self.orca, write, after=False, error=OSError("disk full"))
+                self.assertIn("disk full", report.errors[0])
+                self.assertEqual(report.changed, write == 4)
+                self.assert_file(self.edited, "0.93" if write == 4 else "0.98")
+                self.set_in_spoolman("0.90")
+                for restart in (False, True):
+                    if restart:
+                        self.orca.restart()
+                    self.orca.save(self.edited)
+                    self.orca.sync()
+                    self.assertEqual((self.in_spoolman(), self.in_spoolman(SPEED)), ("0.90", None))
+                    self.assertEqual(self.spoolman.patches, [])
+
+    def test_a_stopped_rename(self):
+        """Whatever was left on disk, one preset per spool remains and nothing is sent."""
+
+        def check(write, after, moved):
+            def rename_live(old, new):
+                if moved:
+                    (self.files / f"{old}.json").unlink()
+                raise KeyboardInterrupt
+
+            self.spoolman.data[1]["remaining_weight"] = 250.0
+            self.set_in_spoolman("0.93")
+            self.stop_sync(self.orca, write, after, rename_live=rename_live, live=True)
+            self.set_in_spoolman("0.90")
+            self.spoolman.data[1]["remaining_weight"] = 200.0
+            self.orca.restart()
+            for name in sorted(self.orca.memory):
+                self.orca.save(name)
+            self.orca.sync()
+            self.assertEqual((self.in_spoolman(), self.spoolman.patches), ("0.90", []))
+            names = sorted(p.stem for p in self.files.glob("*.json"))
+            self.assertEqual(len(names), 2, names)
+            state = json.loads(self.state.read_text(encoding="utf-8"))
+            self.assertEqual(sorted(e["name"] for e in state.values() if not e.get("removed")), names)
+            for name in names:
+                self.assert_file(name, "0.90")
+
+        for moved in (False, True):
+            with self.subTest(moved=moved):
+                self.for_each_stop(lambda write, after, moved=moved: check(write, after, moved), writes=3)
+
+    def test_two_windows_save_within_a_second(self):
+        """The first window's event finds what the second one wrote."""
+        self.set_in_spoolman("0.93")
+        self.orca.sync()
+        self.orca.restart()
+        second = OrcaSlicer(self)
+        self.orca.save(self.edited, notify=False)
+        second.edit(self.edited, FLOW, "0.95", 0)
+        second.save(self.edited, notify=False)
+        self.orca.syncer().push_saved(self.edited)
+        second.syncer().push_saved(self.edited)
+        self.set_in_spoolman("0.90")
+        second.sync()
+        for _ in range(2):
+            self.orca.save(self.edited)
+            self.assertEqual((self.in_spoolman(), self.spoolman.patches), ("0.90", []))
+            self.assert_file(self.edited, "0.90")
+
+    def test_back_to_the_old_value_after_two_windows_saved_within_a_second(self):
+        for sync_first in (False, True):
+            with self.subTest(sync_first=sync_first):
+                self.tearDown()
+                self.setUp()
+                self.set_in_spoolman("0.93")
+                self.orca.sync()
+                self.orca.restart()
+                second = OrcaSlicer(self)
+                self.orca.save(self.edited, notify=False)
+                second.edit(self.edited, FLOW, "0.95")
+                second.save(self.edited, notify=False)
+                self.orca.syncer().push_saved(self.edited)
+                second.syncer().push_saved(self.edited)
+                second.edit(self.edited, FLOW, "0.96")
+                second.save(self.edited)
+                self.assertEqual(self.in_spoolman(), "0.96")
+                second.edit(self.edited, FLOW, "0.93")
+                second.save(self.edited, notify=not sync_first)
+                second.sync()
+                self.assertEqual(self.in_spoolman(), "0.93")
+                self.assert_file(self.edited, "0.93")
+
+    def test_straight_back_to_the_old_value_after_two_windows_saved_within_a_second(self):
+        for event_first in (True, False):
+            for sync_first in (False, True):
+                with self.subTest(event_first=event_first, sync_first=sync_first):
+                    self.tearDown()
+                    self.setUp()
+                    self.set_in_spoolman("0.93")
+                    self.orca.sync()
+                    self.orca.restart()
+                    second = OrcaSlicer(self)
+                    self.orca.save(self.edited, notify=False)
+                    second.edit(self.edited, FLOW, "0.95")
+                    second.save(self.edited, notify=False)
+                    self.orca.syncer().push_saved(self.edited)
+                    if event_first:
+                        second.syncer().push_saved(self.edited)
+                    else:
+                        second.sync()
+                    second.edit(self.edited, FLOW, "0.93")
+                    second.save(self.edited, notify=not sync_first)
+                    second.sync()
+                    self.assertEqual(self.in_spoolman(), "0.93")
+                    self.assert_file(self.edited, "0.93")
+
     def test_random_sequences(self):
         """Only an edit in OrcaSlicer or a change in Spoolman changes a value, and one sync settles."""
         values = ["0.91", "0.92", "0.93", "0.94"]
@@ -769,7 +985,7 @@ class VariantEdits(VariantsBase):
             + ["late"] * 2
             + ["sync"] * 3
             + ["spoolman"] * 2
-            + ["restart", "close", "unseen", "archive", "printer"]
+            + ["restart", "close", "unseen", "archive", "printer", "stopped", "unsaved"]
         )
         for seed in SEEDS:
             self.tearDown()
@@ -813,6 +1029,13 @@ class VariantEdits(VariantsBase):
                         orca.save(name, notify=False)
                         rng.choice([orca.sync, lambda orca=orca, name=name: orca.syncer().push_saved(name)])()
                     orca.syncer().opened()
+                elif step == "stopped":  # not at the first save: what was sent before it is sent again
+                    write = rng.randint(1, 4)
+                    self.stop_sync(orca, write, after=write == 1 or rng.random() < 0.5)
+                    orca.restart()
+                elif step == "unsaved":
+                    with contextlib.suppress(OSError):
+                        self.stop_sync(orca, rng.randint(2, 4), after=False, error=OSError("disk full"))
                 elif step == "archive":
                     self.spoolman.data[1]["archived"] = not self.spoolman.data[1]["archived"]
                     orca.sync()
