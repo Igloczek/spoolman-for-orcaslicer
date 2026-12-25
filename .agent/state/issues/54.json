@@ -14,8 +14,21 @@
     {
       "id": "original",
       "summary": "After another spool takes over a preset name, an edit saved before OrcaSlicer is restarted is written to the new spool's filament.",
-      "status": "open",
-      "commit": "aaf7cb774c6ec7d8a540c997dc3a077437fa3470"
+      "status": "test-passing",
+      "commit": "aaf7cb774c6ec7d8a540c997dc3a077437fa3470",
+      "evidence": {
+        "at": "2026-12-25T15:46:50Z",
+        "by": "Chief of staff",
+        "test": "tests.test_extruder_variants.VariantEdits.test_a_late_save_of_a_preset_whose_name_passed_on"
+      },
+      "log": [
+        {
+          "status": "test-passing",
+          "at": "2026-12-25T15:46:50Z",
+          "by": "Chief of staff",
+          "test": "tests.test_extruder_variants.VariantEdits.test_a_late_save_of_a_preset_whose_name_passed_on"
+        }
+      ]
     }
   ],
   "positions": [],
@@ -37,6 +50,11 @@
       "at": "2026-12-25T15:46:34Z",
       "by": "Chief of staff",
       "action": "item commit original"
+    },
+    {
+      "at": "2026-12-25T15:46:50Z",
+      "by": "Chief of staff",
+      "action": "item set original"
     }
   ],
   "own": {
