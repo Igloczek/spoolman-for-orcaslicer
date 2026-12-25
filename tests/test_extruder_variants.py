@@ -1491,14 +1491,25 @@ class VariantEdits(VariantsBase):
                         self.assertFalse(wrong & {fid for fid, _ in self.spoolman.patches})
                         self.assertFalse(self.orca.sync().changed)
 
-    def test_state_of_an_earlier_version_knows_no_times(self):
-        self.orca.edit(self.edited, FLOW, "0.91")
+    def state_of_an_earlier_version(self):
         state = json.loads(self.state.read_text(encoding="utf-8"))
         for entry in state.values():
             del entry["meant_for"]
         self.state.write_text(json.dumps(state), encoding="utf-8")
+
+    def test_state_of_an_earlier_version_knows_no_times(self):
+        self.orca.edit(self.edited, FLOW, "0.91")
+        self.state_of_an_earlier_version()
         self.orca.save(self.edited)
         self.assertEqual(self.in_spoolman(), "0.91")
+
+    def test_state_of_an_earlier_version_and_another_spoolman_without_the_edited_spool(self):
+        """Its filament number may be another filament there, and nothing in that state tells."""
+        self.orca.edit(self.edited, FLOW, "0.91")
+        self.orca.save(self.edited, notify=False)
+        self.state_of_an_earlier_version()
+        self.spoolman = self.another_server(((1, 1, 800.0),))
+        self.lose(self.orca.sync())
 
     def test_an_unsent_edit_survives_another_address_of_the_same_spoolman(self):
         for url in ("http://spoolman.test/", "http://me:secret@spoolman.test", "https://spoolman.test"):

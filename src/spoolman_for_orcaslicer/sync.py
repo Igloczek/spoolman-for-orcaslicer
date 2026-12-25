@@ -242,7 +242,10 @@ class Syncer:
             ours = holds_settings_of(known, saved)
             # What a file of another preset has stays out of the state too.
             edits = self.take_edits(known if ours else copy.deepcopy(known), saved, fields, just_saved=False)
-            fids = recipients(key, known["meant_for"][saved["filament_id"]], spools) if ours else []
+            meant = known["meant_for"][saved["filament_id"]] if ours else {}
+            # Its spool is gone, and without a time the filament's number may be another server's by now.
+            untold = key not in staying and None in meant.values()
+            fids = [] if untold else recipients(key, meant, spools)
             if key not in staying or not fids:
                 lost = [] if fids else [label for label in edits.labels if label not in edits.kept + edits.unsure]
                 lost += edits.kept + edits.unsure
