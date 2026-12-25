@@ -56,6 +56,7 @@ class Report:
     errors: list[str] = field(default_factory=list)
     loaded: list[str] = field(default_factory=list)  # applied to the running OrcaSlicer already
     postponed: list[str] = field(default_factory=list)  # saved in OrcaSlicer while the sync ran
+    written: dict[str, dict] = field(default_factory=dict)  # each preset as this sync left its file
     stale: int = 0  # presets whose name changed in Spoolman but that couldn't be renamed now
     note: str = ""
 
@@ -502,6 +503,7 @@ class Syncer:
                 "built": built,
                 "shares_with": target.shares_with,
             }
+            report.written[name] = preset
             # A preset an earlier version wrote in the system's encoding is one OrcaSlicer can't read.
             if renamed or (saved == preset and old_path == path and read_json(path) == saved):
                 continue
@@ -553,14 +555,17 @@ class Syncer:
             self.save_state(state)
 
     @alone
-    def loaded(self, names: list[str]) -> None:
-        """OrcaSlicer has loaded these presets. Another window's sync may have changed their files since."""
+    def loaded(self, imported: dict[str, dict], written: dict[str, dict]) -> None:
+        """OrcaSlicer has loaded these presets (`imported`: what their files held) after a sync that left them
+        as `written`. Another window's sync may have changed a file since: then this OrcaSlicer has an older
+        value. One that isn't the sync's is an edit saved before the import, and stays one."""
         state = self.state()
         for entry in state.values():
-            if entry.get("name") in names and self.session in entry.get("sessions", {}):
-                in_memory, file = self.loaded_preset(entry["name"]) or {}, entry.get("file") or {}
+            name, file = entry.get("name"), entry.get("file") or {}
+            if name in imported and self.session in entry.get("sessions", {}):
+                ours = {k: v for k, v in written.get(name, {}).items() if k in file and k in imported[name]}
                 entry["sessions"][self.session]["holds"] = {
-                    k: v for k, v in in_memory.items() if k in file and not equal(k, v, file[k])
+                    k: v for k, v in ours.items() if equal(k, v, imported[name][k]) and not equal(k, v, file[k])
                 }
         self.save_state(state)
 

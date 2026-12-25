@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import ClassVar
 
 from .config import BOOKING, DEFAULT_MACRO, DEFAULTS, LEGACY_KEYS, MODES, RESYNC_SECONDS
-from .files import readable_json, write_json
+from .files import json_object, readable_json, write_json
 from .gcode import clean_macro
 from .log import log
 from .orca_host import can_drive_orca, message, notify, orca, preset_in_memory, run_command, system_catalog
@@ -97,18 +97,21 @@ def tell_long_wait() -> None:
     notify(WAIT_NOTE)
 
 
-def import_into_orca(name: str) -> None:
+def import_into_orca(name: str) -> dict:
+    """Load a preset file into the running OrcaSlicer; returns what it held."""
     # Import Configs reads a copy: importing the very file OrcaSlicer writes to would overwrite it
     # while reading.
     staging = Plugin.storage / "import"
     staging.mkdir(parents=True, exist_ok=True)
     source = preset_path(Plugin.preset_folder(), name)
     copy = staging / source.name
-    copy.write_bytes(source.read_bytes())
+    raw = source.read_bytes()
+    copy.write_bytes(raw)
     try:
         run_command("preset_import", {"path": str(copy), "on_conflict": "overwrite"})
     finally:
         copy.unlink(missing_ok=True)
+    return json_object(raw) or {}
 
 
 def delete_in_orca(name: str) -> bool:
@@ -148,18 +151,19 @@ def load_into_orca(report: Report) -> None:
     """Load added and updated presets into the running OrcaSlicer; what fails loads at the next start."""
     if not can_drive_orca():
         return
+    imported = {}
     for name in report.created + report.updated:
         if name in report.loaded:
             continue
         try:
-            import_into_orca(name)
+            imported[name] = import_into_orca(name)
             report.loaded.append(name)
         except Exception as exc:  # no tools permission, a dialog in the way...
             log(f"couldn't load {name!r} now; it loads at the next start: {exc}")
-    if not report.loaded:
+    if not imported:
         return
     try:
-        Plugin.syncer().loaded(report.loaded)
+        Plugin.syncer().loaded(imported, report.written)
     except OSError as exc:
         error = f"Couldn't save the sync state: {exc}"
         if error not in report.errors:
