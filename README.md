@@ -235,9 +235,10 @@ per-filament mode they share a single preset named after that value.
 Clear the field to give a filament its own settings again.
 
 An edit goes to the filaments that share the value when you save. If the
-preset's own spool or filament is gone by then, or is another one because you
-switched to another Spoolman server, nothing is sent and the plugin names the
-settings, so you can enter them in Spoolman.
+preset's filament has no active spool any more, nothing is sent and the plugin
+names the settings, so you can enter them in Spoolman. After you switch to
+another Spoolman server, sync and restart OrcaSlicer before you edit: edits of
+the old server's presets don't count any more.
 
 </details>
 

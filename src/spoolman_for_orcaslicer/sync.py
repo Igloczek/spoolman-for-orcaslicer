@@ -33,8 +33,8 @@ UNSURE_NOTE = (
     "enter the value in Spoolman or change it once more in OrcaSlicer)"
 )
 LOST_NOTE = (
-    "Not saved to Spoolman (the preset's spool or filament is gone or is another one now; "
-    "to keep the value, enter it in Spoolman)"
+    "Not saved to Spoolman (this preset's filament has no active spool, has changed, or no longer "
+    "shares its settings; to keep the value, enter it in Spoolman)"
 )
 
 
@@ -47,7 +47,7 @@ class Report:
     pushed: list[str] = field(default_factory=list)
     kept: list[str] = field(default_factory=list)  # edits Spoolman can't hold: they stay in the preset
     unsure: list[str] = field(default_factory=list)  # edits it can't be sure of: they stay too
-    lost: list[str] = field(default_factory=list)  # edits whose filament is gone or is another one now
+    lost: list[str] = field(default_factory=list)  # edits that no longer have a filament to go to
     overruled: list[str] = field(default_factory=list)  # edits that lost to another preset's
     fields_added: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
@@ -101,6 +101,12 @@ def belongs(entry: dict, saved: dict) -> bool:
     """Whether a preset file is this entry's own, before or after a sync that broke off: a name can pass to
     another spool."""
     return saved.get("filament_id") in [(entry.get(k) or {}).get("filament_id") for k in ("built", "writing")]
+
+
+def same_filaments(entry: dict, saved: dict) -> bool:
+    """Whether a preset file is this entry's own, also under the id of another spool of the same filament."""
+    meant = entry["meant_for"].get(saved["filament_id"])
+    return belongs(entry, saved) or (bool(meant) and meant == entry["meant_for"].get(preset_id(entry)))
 
 
 def holds_settings_of(entry: dict, saved: dict) -> bool:
@@ -214,7 +220,7 @@ class Syncer:
             if not is_ours(path):
                 continue
             saved = read_preset(path)
-            own_file = saved if saved and belongs(known, saved) else None
+            own_file = saved if saved and same_filaments(known, saved) else None
             if key in staying:
                 edited = edits_in(own_file, known.get("built"))
                 if "writing" in known:  # the sync that wrote it broke off: only what differs from that too
@@ -353,7 +359,7 @@ class Syncer:
             entry["meant_for"] = {
                 filament_id: meant
                 for other in state.values()
-                if other.get("name") == name
+                if other is known or other.get("name") == name
                 for filament_id, meant in other.get("meant_for", {}).items()
                 if in_common(meant, target.meant_for)
             } | {target.filament_id: target.meant_for}

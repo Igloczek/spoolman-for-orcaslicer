@@ -1291,6 +1291,88 @@ class VariantEdits(VariantsBase):
         self.orca.sync()
         self.assertEqual(self.save_late(), [1])
 
+    def test_a_setting_without_a_field_after_the_name_passed_on_to_the_same_filament(self):
+        """It stays in the preset, as any local edit."""
+        for notify in (True, False):
+            with self.subTest(notify=notify):
+                self.tearDown()
+                self.setUp()
+                self.spoolman.data[1]["archived"] = True
+                self.add_spool(9, 1)
+                self.orca.sync()
+                self.orca.memory[self.edited]["filament_start_gcode"] = ["G1 X1"]
+                self.orca.save(self.edited, notify=notify)
+                self.orca.sync()
+                preset = self.profile(self.edited)
+                self.assertEqual((preset["filament_id"], preset["filament_start_gcode"]), ("SPOOLMAN_S9", ["G1 X1"]))
+
+    def test_a_shared_profile_with_a_new_name_and_lead_after_a_stopped_sync(self):
+        for write in (1, 2):
+            with self.subTest(write=write):
+                self.tearDown()
+                self.setUp()
+                with self.shared_profile("Shared") as (_, other, _):
+                    other["extra"]["orca_profile"] = json.dumps("SHARED")
+                    self.spoolman.data[0]["archived"] = True
+                    self.stop_sync(self.orca, write, rename_live=lambda old, new: False, live=True)
+                    self.orca.edit("Shared", FLOW, "0.95")
+                    self.assertEqual(self.orca.save("Shared").lost, [])
+                    self.assertEqual([fid for fid, _ in self.spoolman.patches], [7])
+
+    def test_a_late_save_after_a_refused_rename(self):
+        self.spoolman.data[1]["archived"] = True
+        added = self.add_spool(9, 1)
+        self.orca.sync()
+        added["remaining_weight"] = 250.0
+        syncer = self.orca.syncer()
+        syncer.rename_live = lambda old, new: False
+        self.assertEqual(syncer.sync(live=True).stale, 1)
+        self.assertEqual(self.save_late(), [1])
+
+    def test_the_last_spool_of_a_filament_archived(self):
+        for notify in (True, False):
+            with self.subTest(notify=notify):
+                self.tearDown()
+                self.setUp()
+                self.orca.edit(self.edited, FLOW, "0.91")
+                if not notify:
+                    self.orca.save(self.edited, notify=False)
+                for data in self.spoolman.data:
+                    data["archived"] = True
+                self.lose(self.orca.save(self.edited) if notify else self.orca.sync())
+
+    def test_an_unsent_edit_when_presets_change_between_spools_and_filaments(self):
+        make = self.syncer
+        self.addCleanup(lambda: self.__dict__.pop("syncer", None))
+        for per_spool in (True, False):
+            with self.subTest(per_spool=per_spool):
+                self.__dict__.pop("syncer", None)
+                self.tearDown()
+                self.setUp()
+                mode = [per_spool]
+                self.syncer = lambda mode=mode: vars(syncer := make()).update(per_spool=mode[0]) or syncer
+                self.orca.sync()
+                self.orca.restart()
+                name = self.edited if per_spool else self.WHITE
+                self.orca.edit(name, FLOW, "0.91")
+                self.orca.save(name, notify=False)
+                mode[0] = not per_spool
+                self.orca.sync()
+                self.assertEqual([fid for fid, _ in self.spoolman.patches], [1])
+                self.assertFalse(self.orca.sync().changed)
+
+    def test_an_unsent_edit_of_a_filament_that_joins_a_shared_profile(self):
+        """It goes to everyone in it, like an edit saved just after joining."""
+        with self.shared_profile("Shared") as (one, _, _):
+            del one["extra"]["orca_profile"]
+            self.orca.sync()
+            self.orca.restart()
+            self.orca.edit(self.WHITE, FLOW, "0.91")
+            self.orca.save(self.WHITE, notify=False)
+            one["extra"]["orca_profile"] = json.dumps("Shared")
+            self.orca.sync()
+            self.assertEqual([fid for fid, _ in self.spoolman.patches], [1, 7])
+
     def test_a_name_that_passed_on_twice(self):
         self.spoolman.data[1]["archived"] = True
         self.add_spool(9, 1)
