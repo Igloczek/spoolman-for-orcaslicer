@@ -54,3 +54,26 @@ jobs:
         run: python -m unittest discover -s tests -t .
         env:
           SPOOLMAN_PLUGIN_BUNDLE: dist/spoolman_for_orcaslicer.py
+
+  # Most users run the plugin on Windows or macOS: files, encodings and the lock between two windows differ there.
+  # Python 3.12 is the one in OrcaSlicer.
+  platform:
+    name: Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: python -m unittest tests.test_lock -v
+      - run: python -m unittest discover -s tests -t .
+      - run: python scripts/build.py
+      - name: Test the built plugin
+        run: python -m unittest discover -s tests -t .
+        env:
+          SPOOLMAN_PLUGIN_BUNDLE: dist/spoolman_for_orcaslicer.py
