@@ -215,7 +215,13 @@ class Syncer:
         # Nothing is written before the state knows of it: a sync that breaks off would otherwise take its
         # own presets for edits. `unwritten` is that state, and `writes` what follows.
         new_state: dict[str, dict] = {}
-        unwritten = dict(state)
+        # An entry whose preset passes to another key (a filament joins or leaves a shared profile) is dropped.
+        passed_on = {(t.name, t.filament_id): t.key for t in targets}
+        unwritten = {
+            k: e
+            for k, e in state.items()
+            if passed_on.get((e.get("name"), (e.get("built") or {}).get("filament_id")), k) == k
+        }
         writes: list[tuple] = []
         for target in targets:
             known = state.get(target.key, {})
@@ -406,10 +412,10 @@ class Syncer:
 
     @staticmethod
     def restore(path: Path, saved: dict, values: dict) -> None:
-        """Put these settings right in the file as it is now: OrcaSlicer may have saved it again since it was
-        read (`saved`), and what has changed since stays."""
+        """Put these settings right in the file as it is now: since it was read (`saved`), OrcaSlicer may have
+        saved it again, which stays, or another window's sync given it to another spool."""
         now = read_preset(path)
-        if now and is_ours(path):
+        if now and is_ours(path) and now["filament_id"] == saved["filament_id"]:
             save_preset(path, {**now, **{k: v for k, v in values.items() if equal(k, now.get(k), saved[k])}})
 
 

@@ -950,6 +950,32 @@ class VariantEdits(VariantsBase):
                 if write == 2:
                     self.assertEqual(self.profile(self.edited)[FLOW], ["0.95", *["0.98"] * 5])
 
+    def test_a_filament_that_left_the_shared_profile_in_a_stopped_sync(self):
+        """The state has the group and the filament that keeps its preset name and id."""
+        name = "SUNLU PLA Matte White"
+        for write in (1, 2):
+            with self.subTest(write=write):
+                self.tearDown()
+                self.setUp()
+                make = self.syncer
+                self.syncer = lambda make=make: vars(syncer := make()).update(per_spool=False) or syncer
+                one, other = (spool["filament"] for spool in self.spoolman.data)
+                other.update(id=7, name="PLA Matte Red")
+                for shared in (one, other):
+                    shared["extra"]["orca_profile"] = json.dumps(name)
+                self.orca.sync()
+                self.orca.restart()
+                for shared in (one, other):
+                    del shared["extra"]["orca_profile"]
+                self.stop_sync(self.orca, write)
+                self.orca.restart()
+                self.orca.edit(name, FLOW, "0.95", 0)
+                self.orca.save(name)
+                self.assertEqual([fid for fid, _ in self.spoolman.patches], [1])
+                self.orca.sync()
+                self.assertEqual((one["extra"], other["extra"]), ({"orca_" + FLOW: "0.95"}, {}))
+                del self.syncer
+
     def test_an_edit_missed_after_a_stopped_first_sync(self):
         """The new preset's file is there, the state after it isn't."""
         name = "SUNLU PLA Matte White · 100 g"
@@ -997,6 +1023,24 @@ class VariantEdits(VariantsBase):
         self.assert_file(self.edited, "0.93")
         self.orca.syncer().push_saved(self.edited)
         self.assertEqual((self.in_spoolman(), self.in_spoolman(SPEED)), ("0.93", "15.0"))
+
+    def test_an_old_value_is_not_put_right_in_another_spools_preset(self):
+        """Another window's sync has given the name to another spool meanwhile."""
+        self.set_in_spoolman("0.93")
+        self.orca.sync()
+        self.orca.save(self.edited, notify=False)  # brings 0.98 back
+        syncer = self.orca.syncer()
+        save_state = syncer.save_state
+        path = self.files / f"{self.edited}.json"
+
+        def given_away(state):
+            save_state(state)
+            path.write_text(json.dumps({**self.profile(self.edited), "filament_id": "SPOOLMAN_S9"}), encoding="utf-8")
+
+        syncer.save_state = given_away
+        syncer.push_saved(self.edited)
+        self.assertEqual(self.profile(self.edited)["filament_id"], "SPOOLMAN_S9")
+        self.assert_file(self.edited, "0.98")
 
     def test_the_value_a_stopped_sync_replaces_is_no_other_window(self):
         state = json.loads(self.state.read_text(encoding="utf-8"))
