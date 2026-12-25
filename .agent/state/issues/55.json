@@ -20,7 +20,14 @@
       "status": "open"
     }
   ],
-  "positions": [],
+  "positions": [
+    {
+      "at": "2026-12-25T11:39:30Z",
+      "by": "workflow:6b2b7001afa7eb4bcc9ab299ef8372cd",
+      "text": "This is a confirmed bug, to be fixed together with #58. When one spool takes the preset name another gives up in the same live sync, both presets must stay and each filament slot must stay with its own spool. It affects only live renames (OrcaSlicer 2.6 nightlies). A check in a real 2.6 build is needed before 2.6 counts as supported.",
+      "evidence": "Reproduced on 0.2.4 and main with a simulated OrcaSlicer: after the first live sync both slots hold spool 4's preset, and slot A still does after four syncs, although spool 1's preset is back from the second. With live renames off, nothing moves. The unmerged fix keeps both presets and slots right in the same simulation; its test test_a_live_rename_to_a_name_given_up_in_the_same_sync fails on 0.2.4's code and passes with the fix. Not yet run in a real OrcaSlicer 2.6 build."
+    }
+  ],
   "flags": [],
   "comments": [],
   "closed": null,
@@ -39,6 +46,11 @@
       "at": "2026-12-25T11:36:17Z",
       "by": "workflow:6b2b7001afa7eb4bcc9ab299ef8372cd",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-25T11:39:30Z",
+      "by": "workflow:6b2b7001afa7eb4bcc9ab299ef8372cd",
+      "action": "position"
     }
   ],
   "own": {
