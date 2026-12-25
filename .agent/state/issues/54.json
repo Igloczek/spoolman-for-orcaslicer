@@ -14,7 +14,8 @@
     {
       "id": "original",
       "summary": "After another spool takes over a preset name, an edit saved before OrcaSlicer is restarted is written to the new spool's filament.",
-      "status": "open"
+      "status": "open",
+      "commit": "aaf7cb774c6ec7d8a540c997dc3a077437fa3470"
     }
   ],
   "positions": [],
@@ -31,6 +32,11 @@
       "at": "2026-12-25T08:32:31Z",
       "by": "Chief of staff",
       "action": "our own issue (Found by agents in the review of #42 (https://github.com/Igloczek/spoolman-for-orcaslicer/pull/42) and reproduced on 0.2.4's code by the build thread; no user reported it.)"
+    },
+    {
+      "at": "2026-12-25T15:46:34Z",
+      "by": "Chief of staff",
+      "action": "item commit original"
     }
   ],
   "own": {
