@@ -14,8 +14,21 @@
     {
       "id": "original",
       "summary": "A change made in Spoolman between the plugin's read and its write is overwritten, also in another field.",
-      "status": "open",
-      "commit": "0050455f6669bc901b3abb57c80d62e07ce6ad50"
+      "status": "test-passing",
+      "commit": "0050455f6669bc901b3abb57c80d62e07ce6ad50",
+      "evidence": {
+        "at": "2026-12-25T22:39:54Z",
+        "by": "Chief of staff",
+        "test": "tests.test_sync.Retraction.test_a_change_made_in_spoolman_during_a_write_stays"
+      },
+      "log": [
+        {
+          "status": "test-passing",
+          "at": "2026-12-25T22:39:54Z",
+          "by": "Chief of staff",
+          "test": "tests.test_sync.Retraction.test_a_change_made_in_spoolman_during_a_write_stays"
+        }
+      ]
     }
   ],
   "positions": [],
@@ -37,6 +50,11 @@
       "at": "2026-12-25T22:39:52Z",
       "by": "Chief of staff",
       "action": "item commit original"
+    },
+    {
+      "at": "2026-12-25T22:39:54Z",
+      "by": "Chief of staff",
+      "action": "item set original"
     }
   ],
   "own": {
