@@ -312,6 +312,99 @@ class Gather(unittest.TestCase):
         out = {v.tag: v.delete for v in prune.plan(facts.tags, facts.stables, facts.threads)}
         self.assertFalse(out.get("v0.2.2-alpha.61.1", False))
 
+    def cross_reference(self, number: int, body: str) -> dict:
+        source = {
+            "number": number,
+            "repository": {"full_name": release.SLUG},
+            "pull_request": {},
+            "title": "",
+            "body": body,
+        }
+        return {"event": "cross-referenced", "source": {"issue": source}}
+
+    def one_alpha(self, item: dict, **more) -> dict:
+        """v0.2.4 is out and v0.2.5-alpha.38.1 is announced on #38. GitHub ties its commit to no PR, as for
+        every open fork PR. The docs PR #39 (`Refs #38`) is merged and in v0.2.4."""
+        return {
+            "tags": [
+                {"name": "v0.2.4", "commit": {"sha": "s024"}},
+                {"name": "v0.2.5-alpha.38.1", "commit": {"sha": "f1"}},
+            ],
+            "releases": [
+                {"tag_name": "v0.2.4", "prerelease": False, "draft": False},
+                {"tag_name": "v0.2.5-alpha.38.1", "prerelease": True, "draft": False},
+            ],
+            "releases/latest": [{"tag_name": "v0.2.4"}],
+            "issues/38": [{"number": 38, "state": "open", "body": "", "author_association": "NONE", **item}],
+            "issues/38/comments": [
+                {
+                    "created_at": "2026-12-24T17:00:00Z",
+                    "author_association": "OWNER",
+                    "body": MARK + "Please try `0.2.5-alpha.38.1`.",
+                }
+            ],
+            "issues/38/timeline": [self.cross_reference(39, "Refs #38.")],
+            "commits/f1/pulls": [],
+            "pulls/39": [
+                {"number": 39, "state": "closed", "merged_at": "2026-12-24T09:34:45Z", "merge_commit_sha": "m39"}
+            ],
+            "compare/m39...v0.2.4": [{"status": "ahead"}],
+            **more,
+        }
+
+    def pruned(self, routes: dict) -> dict[str, tuple[bool, str]]:
+        facts = prune.gather(self.fake(routes))
+        return verdicts(facts.tags, facts.threads, facts.stables)
+
+    FORK_PR: ClassVar[dict] = {"pull_request": {"merged_at": None}}
+
+    def test_an_open_fork_prs_alpha_stays_when_a_released_pr_references_it(self):
+        own = {"number": 38, "state": "open", "merged_at": None, "merge_commit_sha": "test-merge"}
+        routes = self.one_alpha(self.FORK_PR, **{"pulls/38": [own]})
+        self.assertTrue(prune.gather(self.fake(routes)).threads["38"].fix_pending)
+        self.assertFalse(self.pruned(routes)["v0.2.5-alpha.38.1"][0])
+
+    def test_a_merged_prs_own_alpha_goes_once_it_is_released(self):
+        own = {"number": 38, "state": "closed", "merged_at": "2026-12-26T00:00:00Z", "merge_commit_sha": "m38"}
+        for status, gone in (("diverged", False), ("ahead", True)):
+            with self.subTest(status):
+                routes = self.one_alpha(
+                    {**self.FORK_PR, "state": "closed"},
+                    **{"pulls/38": [own], "compare/m38...v0.2.4": [{"status": status}]},
+                )
+                self.assertEqual(self.pruned(routes)["v0.2.5-alpha.38.1"][0], gone)
+
+    def test_a_pr_closed_without_merging_drops_its_alpha(self):
+        own = {"number": 38, "state": "closed", "merged_at": None, "merge_commit_sha": None}
+        routes = self.one_alpha({**self.FORK_PR, "state": "closed"}, **{"pulls/38": [own]})
+        self.assertEqual(self.pruned(routes)["v0.2.5-alpha.38.1"], (True, "#38 is closed"))
+
+    def test_a_failed_lookup_of_the_alphas_own_pr_deletes_nothing(self):
+        routes = self.one_alpha(self.FORK_PR, **{"pulls/38": release.ReleaseError("gh api failed")})
+        calls = []
+        with redirect_stdout(io.StringIO()), unittest.mock.patch("sys.stderr", io.StringIO()):
+            code = prune.main(
+                ["prune.py", "--delete"], gather=lambda: prune.gather(self.fake(routes)), run=calls.append
+            )
+        self.assertEqual((code, calls), (1, []))
+
+    def test_an_open_issues_alpha_stays_when_a_released_pr_only_references_it(self):
+        # #38 as an ordinary issue: the fix is in a fork PR that doesn't say `Refs #38`, so nothing finds it.
+        self.assertFalse(self.pruned(self.one_alpha({}))["v0.2.5-alpha.38.1"][0])
+
+    def test_an_older_alphas_released_pr_does_not_delete_a_newer_alpha(self):
+        routes = self.one_alpha({}, **{"issues/38/timeline": []})
+        routes["commits/f1/pulls"] = routes["pulls/39"]
+        routes["tags"] = [*routes["tags"], {"name": "v0.2.5-alpha.38.2", "commit": {"sha": "f2"}}]
+        routes["commits/f2/pulls"] = []
+        routes["issues/38/comments"] = [
+            *routes["issues/38/comments"],
+            {"author_association": "OWNER", "body": MARK + "Please try `0.2.5-alpha.38.2`."},
+        ]
+        out = self.pruned(routes)
+        self.assertEqual(out["v0.2.5-alpha.38.1"], (True, "superseded by alpha.38.2"))
+        self.assertFalse(out["v0.2.5-alpha.38.2"][0])
+
     def test_a_closed_issue_with_no_pr_found_keeps_its_newest_alpha(self):
         routes = {**self.ROUTES, "commits/b1/pulls": []}
         thread = prune.gather(self.fake(routes)).threads["61"]

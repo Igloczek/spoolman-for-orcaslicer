@@ -1,11 +1,14 @@
 """Delete obsolete alpha pre-releases, and leftover beta pre-releases, with their tags (AGENTS.md, "Releases").
 
 - An alpha (vX.Y.Z-alpha.<issue>.<n>) goes when its issue or PR is closed and no fix PR is open, or merged
-  but not in the latest stable release (a closed issue is not always a resolved one); or when a merged fix
-  PR is in the latest stable release. Fix PRs are those holding an alpha's commit and those that
-  cross-reference the issue (`Refs #N`): a rebase unties an alpha's commit from its PR. A closed issue
-  with no PR found at all keeps its newest alpha for a human to check. On an open issue an older alpha
-  goes once a marked comment announced a newer one, unless a reply after that announcement shows the
+  but not in the latest stable release (a closed issue is not always a resolved one); or when the fix is in
+  the latest stable release. Fix PRs are the alpha's own number when that is a PR, those holding an alpha's
+  commit and those that cross-reference the issue (`Refs #N`): GitHub ties an alpha's commit to no PR after
+  a rebase, nor to a fork's PR before the merge. Any of them keeps the alphas while it is pending, but only
+  the alpha's own PR or one holding the newest alpha's commit proves the fix released: a PR that just
+  references the issue may be docs or a part of the fix, and an older alpha's PR lacks the newer work.
+  A closed issue with no PR found at all keeps its newest alpha for a human to check. On an open issue
+  an older alpha goes once a marked comment announced a newer one, unless a reply after that announcement shows the
   reporter is still on it. The newest alpha of an open issue stays.
 - A beta (vX.Y.Z-beta.<n>) is a leftover: main is released as stable only and no beta is cut any more.
   It goes once X.Y.Z or a later version has a stable release.
@@ -42,9 +45,9 @@ class Comment:
 class Thread:
     open: bool
     comments: tuple[Comment, ...]  # the body first, then every comment, oldest first
-    fix_released: str = ""  # the stable version that has a merged PR of one of its alphas
-    fix_pending: bool = False  # a PR of one of its alphas is open, or merged and not released yet
-    prs_found: bool = True  # any PR was found for it, by an alpha's commit or a cross-reference
+    fix_released: str = ""  # the stable version that has the merged PR of its newest alpha
+    fix_pending: bool = False  # a PR found for it is open, or merged and not released yet
+    prs_found: bool = True  # it is a PR, or one was found by an alpha's commit or a cross-reference
 
 
 @dataclass(frozen=True)
@@ -134,7 +137,14 @@ def gather(gh: Callable[[str], list] = gh_api) -> Facts:
             Comment(c.get("created_at") or "", c.get("body") or "", agent=is_agent(c))
             for c in [item, *gh(f"issues/{issue}/comments")]
         ]
-        pulls = {pull["number"]: pull for tag in sorted(issue_tags) for pull in gh(f"commits/{tags[tag]}/pulls")}
+        holding = {tag: gh(f"commits/{tags[tag]}/pulls") for tag in sorted(issue_tags)}
+        pulls = {pull["number"]: pull for found in holding.values() for pull in found}
+        newest = max(issue_tags, key=lambda tag: int(TAG.fullmatch(tag)["build"]))
+        fixes = {pull["number"] for pull in holding[newest]}
+        if "pull_request" in item:
+            (own,) = gh(f"pulls/{issue}")
+            pulls[own["number"]] = own
+            fixes.add(own["number"])
         # A rebase after an alpha unties its commit from the PR: the PR's `Refs #N` still names the issue.
         names = re.compile(rf"(?i)\b(?:refs|fixes|closes|resolves)\b:?\s+#{issue}\b")
         for event in gh(f"issues/{issue}/timeline"):
@@ -147,15 +157,15 @@ def gather(gh: Callable[[str], list] = gh_api) -> Facts:
                 and source["number"] not in pulls
             ):
                 (pulls[source["number"]],) = gh(f"pulls/{source['number']}")
-        released, pending = fix_state(gh, list(pulls.values()), latest)
+        released, pending = fix_state(gh, list(pulls.values()), fixes, latest)
         threads[issue] = Thread(item.get("state") == "open", tuple(comments), released, pending, bool(pulls))
     marked = [r["tag_name"] for r in gh("releases/latest")] if stables else []
     return Facts(tuple(tags), releases, stables, threads, marked[0] if marked else "")
 
 
-def fix_state(gh: Callable[[str], list], pulls: list[dict], latest: str | None) -> tuple[str, bool]:
-    """Whether one of these PRs is merged into the latest release, and whether one is open or merged and
-    not released yet."""
+def fix_state(gh: Callable[[str], list], pulls: list[dict], fixes: set[int], latest: str | None) -> tuple[str, bool]:
+    """The latest release if it has one of the PRs numbered in `fixes`, and whether any of these PRs is open,
+    or merged and not released yet."""
     released, pending = "", False
     for pull in pulls:
         if pull.get("state") == "open":
@@ -165,10 +175,10 @@ def fix_state(gh: Callable[[str], list], pulls: list[dict], latest: str | None) 
                 pending = True
                 continue
             (compare,) = gh(f"compare/{pull['merge_commit_sha']}...v{latest}")
-            if compare.get("status") in ("ahead", "identical"):
-                released = latest
-            else:
+            if compare.get("status") not in ("ahead", "identical"):
                 pending = True
+            elif pull["number"] in fixes:
+                released = latest
     return released, pending
 
 
