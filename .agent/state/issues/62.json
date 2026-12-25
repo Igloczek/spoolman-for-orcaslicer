@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "repo": "Igloczek/spoolman-for-orcaslicer",
+  "issue": 62,
+  "title": "When a shared edit reached only some of the filaments, the next sync sends it to all of them again and overwrites a value changed in Spoolman in the meantime.",
+  "kind": "issue",
+  "reporter": "Igloczek",
+  "affectedUsers": [],
+  "owner": null,
+  "resolution": "fix",
+  "problem": "When a shared edit reached only some of the filaments, the next sync sends it to all of them again and overwrites a value changed in Spoolman in the meantime.",
+  "acceptance": "A test that fails before the fix: a shared edit reaches filament 1 but not filament 2, filament 1's value then changes in Spoolman; the next sync leaves that newer value in place, both with the edited spool active and with it archived.",
+  "items": [
+    {
+      "id": "original",
+      "summary": "When a shared edit reached only some of the filaments, the next sync sends it to all of them again and overwrites a value changed in Spoolman in the meantime.",
+      "status": "open"
+    }
+  ],
+  "positions": [],
+  "flags": [],
+  "comments": [],
+  "closed": null,
+  "history": [
+    {
+      "at": "2026-12-25T15:46:17Z",
+      "by": "Chief of staff",
+      "action": "init"
+    }
+  ]
+}
