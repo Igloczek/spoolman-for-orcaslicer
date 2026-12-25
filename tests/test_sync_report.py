@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 from spoolman_for_orcaslicer import app
+from spoolman_for_orcaslicer.presets import preset_path
 from spoolman_for_orcaslicer.sync import Report, Syncer
 
 
@@ -18,7 +19,8 @@ class SyncReport(unittest.TestCase):
         self.state = Path(tmp.name) / "state.json"
         self.syncer = Syncer(None, None, Path(tmp.name), self.state, session="run")
         self.message = mock.Mock()
-        self.imported = mock.Mock()
+        self.imported = mock.Mock(return_value={})
+        self.import_into_orca = app.import_into_orca
         for name, value in (("message", self.message), ("notify", mock.Mock()), ("import_into_orca", self.imported)):
             self.patch(app, name, value)
         self.patch(app.Plugin, "sync_lock", threading.Lock())
@@ -75,6 +77,24 @@ class SyncReport(unittest.TestCase):
                 with mock.patch.object(self.syncer, "save_state", side_effect=OSError("read-only")):
                     shown = self.sync(Report(created=["PLA"], errors=list(errors)), drives=True)
                 self.assertEqual(shown, [f"Added:\n  PLA\n\nErrors:\n  {failed}"])
+
+    def test_what_was_imported_is_noted(self):
+        folder = self.state.parent
+        file = preset_path(folder, "PLA")
+        file.parent.mkdir()
+        file.write_text(json.dumps({"filament_flow_ratio": ["0.93"]}), encoding="utf-8")
+        copies = []
+        self.imported.side_effect = self.import_into_orca
+        with (
+            mock.patch.object(app, "run_command", lambda _name, args: copies.append(Path(args["path"]).read_bytes())),
+            mock.patch.object(app.Plugin, "storage", folder),
+            mock.patch.object(app.Plugin, "preset_folder", return_value=folder),
+            mock.patch.object(self.syncer, "loaded") as noted,
+        ):
+            report = Report(updated=["PLA"], written={"PLA": {"filament_flow_ratio": "0.93"}})
+            self.sync(report, drives=True)
+        noted.assert_called_once_with({"PLA": {"filament_flow_ratio": ["0.93"]}}, report.written)
+        self.assertEqual(copies, [file.read_bytes()])
 
     def test_the_state_is_written_only_when_something_was_loaded(self):
         self.state.write_text(json.dumps({"1": {"name": "PLA", "sessions": {"run": {"seen": 1, "holds": {"a": 1}}}}}))

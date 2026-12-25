@@ -33,3 +33,9 @@ encoding. Valid UTF-8 doesn't prove a file is UTF-8: `ﾂｷ` in cp932 has the b
   OrcaSlicer can't read it.
 - **Unreadable is not missing** (`read_file`): on Windows another program can lock a file for a moment. Only a
   missing file reads as None; any other `OSError` stops the sync or booking, so nothing gets replaced.
+- **Two windows are two processes** with the same `state.json`. `lock.py` keeps them apart with a lock of the
+  operating system (`flock`, `msvcrt.locking`), which is freed when OrcaSlicer crashes. OrcaSlicer 2.5.4 asks for
+  no permission for it (`audit_event_categories` in `PluginAuditManager.cpp` doesn't list those events; seen in
+  the Linux AppImage on 2026-12-25, the lock itself runs in CI on
+  Windows and macOS, OrcaSlicer there wasn't tried). A window that hangs with
+  the lock makes the others wait; they say so after 10 seconds. A lock file that is only created and deleted would stay after a crash.

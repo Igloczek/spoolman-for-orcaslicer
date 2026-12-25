@@ -6,14 +6,17 @@ was changed: every other setting comes back as it was, but as a list.
 
 import contextlib
 import copy
+import itertools
 import json
 import os
 import random
 import sys
+import threading
 import time
 from unittest import mock
 
 from spoolman_for_orcaslicer.catalog import Catalog
+from spoolman_for_orcaslicer.lock import one_window
 from spoolman_for_orcaslicer.spoolman import SpoolmanError
 from spoolman_for_orcaslicer.sync import Syncer
 from spoolman_for_orcaslicer.values import same_setting
@@ -320,9 +323,9 @@ class VariantEdits(VariantsBase):
 
     def test_a_preset_loaded_while_running_is_no_old_memory(self):
         self.set_in_spoolman("0.93")
-        self.syncer().sync()
-        self.syncer().loaded([self.edited])
+        written = self.syncer().sync().written
         self.orca.load()
+        self.syncer().loaded({self.edited: self.profile(self.edited)}, written)
         self.orca.edit(self.edited, FLOW, "0.98")
         self.orca.save(self.edited)
         self.assertEqual(self.in_spoolman(), "0.98")
@@ -924,6 +927,198 @@ class VariantEdits(VariantsBase):
         self.assertEqual(self.spoolman.patches, [])
         self.orca.sync()
         self.assertFalse((self.files / f"{left}.json").exists())
+
+    def meanwhile(self, act, other_window):
+        """`act` reads the state and then waits for Spoolman; `other_window` starts at that moment, and has to
+        wait for `act`."""
+        thread, fields = threading.Thread(target=other_window), self.spoolman.fields
+        module, waits = sys.modules[one_window.__module__], threading.Event()
+        try_lock = module.try_lock
+
+        def noting_waits(file):
+            locked = try_lock(file)
+            if not locked:
+                waits.set()
+            return locked
+
+        def slow():
+            self.spoolman.fields = fields
+            thread.start()
+            self.assertTrue(waits.wait(10), "the other window didn't wait")
+            return fields()
+
+        self.spoolman.fields = slow
+        with mock.patch.object(module, "try_lock", noting_waits):
+            act()
+            thread.join()
+
+    def test_two_windows_at_once_keep_the_values_that_wait_for_a_printer(self):
+        """The printer of the other window has one flow ratio, so the values per variant are in the state only."""
+
+        def sync():
+            self.orca.sync()
+
+        def save():
+            self.orca.edit(self.sibling, SPEED, "15")
+            self.orca.save(self.sibling)
+
+        for act in (sync, save):
+            with self.subTest(act=act.__name__):
+                self.tearDown()
+                self.setUp()
+                other, several = OrcaSlicer(self), self.profile_values[FLOW]
+                other.edit(self.edited, FLOW, "0.95", 0)
+                other.edit(self.edited, FLOW, "0.97", 1)
+
+                def switch_printer(other=other):
+                    other.save(self.edited)
+                    self.profile_values[FLOW] = "0.98"
+                    other.sync()
+
+                self.meanwhile(act, switch_printer)
+                self.profile_values[FLOW] = several
+                self.orca.restart()
+                self.syncer().sync()
+                self.assert_file(self.edited, ["0.95", "0.97", *["0.98"] * 4])
+
+    def test_an_edit_saved_while_a_sync_runs_is_kept(self):
+        """The sync has read the preset and is about to write another value."""
+        for step in ("take_edits", "save_state"):
+            for notify in (True, False):
+                with self.subTest(step=step, notify=notify):
+                    self.tearDown()
+                    self.setUp()
+                    self.set_in_spoolman("17", SPEED)
+                    syncer = self.orca.syncer()
+                    original = getattr(syncer, step)
+
+                    def then_saved(first, *args, original=original, syncer=syncer, step=step, **kwargs):
+                        result = original(first, *args, **kwargs)
+                        if first.get("name", self.edited) == self.edited:
+                            setattr(syncer, step, original)
+                            self.orca.edit(self.edited, FLOW, "0.95")
+                            self.orca.save(self.edited, notify=False)
+                        return result
+
+                    setattr(syncer, step, then_saved)
+                    syncer.sync()
+                    if notify:
+                        self.syncer().push_saved(self.edited)
+                        self.assertEqual(self.in_spoolman(), "0.95")
+                    self.syncer().sync()
+                    self.assertEqual((self.in_spoolman(), self.in_spoolman(SPEED)), ("0.95", "17"))
+                    for name in (self.edited, self.sibling):
+                        self.assert_file(name, "0.95")
+                        self.assert_file(name, "17", SPEED)
+                    self.assertFalse(self.syncer().sync().changed)
+
+    def test_an_edit_saved_while_a_sync_runs_is_kept_also_when_another_window_syncs_next(self):
+        """That window doesn't have the edit, so it can't tell what was changed: it names it."""
+        for step in ("take_edits", "save_state"):
+            for key, restart in itertools.product((FLOW, SPEED), (False, True)):
+                with self.subTest(step=step, key=key, restart=restart):
+                    self.tearDown()
+                    self.setUp()
+                    other = OrcaSlicer(self)
+                    self.set_in_spoolman("17", SPEED)
+                    syncer = self.orca.syncer()
+                    original = getattr(syncer, step)
+
+                    def then_saved(first, *args, original=original, syncer=syncer, step=step, key=key, **kwargs):
+                        result = original(first, *args, **kwargs)
+                        if first.get("name", self.edited) == self.edited:
+                            setattr(syncer, step, original)
+                            self.orca.edit(self.edited, key, "0.95")
+                            self.orca.save(self.edited, notify=False)
+                        return result
+
+                    setattr(syncer, step, then_saved)
+                    first_report = syncer.sync()
+                    if restart:
+                        self.orca.restart()
+                    self.assertEqual(first_report.postponed, [self.edited])
+                    self.assertIn("sync again", first_report.summary())
+                    report = (self.orca if restart else other).sync()
+                    self.assert_file(self.edited, "0.95", key)
+                    self.assertEqual(len(report.pushed if restart else report.unsure), 1, report)
+
+    def test_an_edit_saved_during_a_rename_that_fails_is_kept(self):
+        self.spoolman.data[1]["remaining_weight"] = 250.0
+
+        def rename_live(*_):
+            self.orca.edit(self.edited, FLOW, "0.95")
+            self.orca.save(self.edited, notify=False)
+            return False
+
+        syncer = self.orca.syncer()
+        syncer.rename_live = rename_live
+        syncer.sync(live=True)
+        self.orca.sync()
+        self.assertEqual(self.in_spoolman(), "0.95")
+        self.assertEqual(sorted(p.stem for p in self.files.glob("*.json")), sorted([self.edited, self.sibling]))
+
+    def test_noting_what_orcaslicer_loaded_waits_for_the_other_window(self):
+        """Neither starts while another window has the lock."""
+        lock = self.state.with_name("state.lock")
+        for act in (lambda: self.syncer().opened(), lambda: self.syncer().loaded({}, {})):
+            thread = threading.Thread(target=act)
+            with one_window(lock, self.fail):
+                thread.start()
+                thread.join(0.3)
+                self.assertTrue(thread.is_alive())
+            thread.join()
+
+    def orders_of_loading(self):
+        """The import of a synced preset and its note, with a save and another window's sync at any moment."""
+        for count in (2, 3, 4):
+            for order in itertools.permutations(("import", "note", "save", "other"), count):
+                if {"import", "note"} <= {*order} and order.index("import") < order.index("note"):
+                    edits = ((), (0,)) if "save" in order else ((),)
+                    yield from itertools.product((order,), (None, "0.93"), edits)
+
+    def test_a_preset_loaded_while_the_user_saves_and_another_window_syncs(self):
+        """An edit is sent or named, and a save without one never sends an older value."""
+        for order, flow, variants in self.orders_of_loading():
+            with self.subTest(order=order, flow=flow, variants=variants):
+                self.tearDown()
+                self.setUp()
+                other, reports, imported = OrcaSlicer(self), [], {}
+                self.set_in_spoolman("17", SPEED)
+                self.set_in_spoolman(flow)
+                written = self.orca.sync().written
+                for event in order:
+                    if event == "import":
+                        self.orca.load()
+                        imported = {name: self.profile(name) for name in written}
+                    elif event == "note":
+                        self.orca.syncer().loaded(imported, written)
+                    elif event == "save":
+                        self.orca.edit(self.edited, FLOW, "0.95", *variants)
+                        self.orca.save(self.edited, notify=False)
+                    else:
+                        self.set_in_spoolman("0.90")
+                        reports.append(other.sync())
+                if "save" in order:
+                    reports.append(self.orca.syncer().push_saved(self.edited))
+                    reports.append(self.orca.sync())
+                    named = any(report.unsure or report.kept for report in reports)
+                    self.assertTrue(self.in_spoolman() == "0.95" or named, self.in_spoolman())
+                else:
+                    self.orca.save(self.edited)
+                    self.orca.sync()
+                    self.assertEqual(self.in_spoolman(), "0.90" if "other" in order else flow)
+                    self.assertEqual(self.spoolman.patches, [])
+
+    def test_a_note_that_waits_for_another_window(self):
+        other = OrcaSlicer(self)
+        self.set_in_spoolman("17", SPEED)
+        written = self.orca.sync().written
+        self.orca.load()
+        imported = {name: self.profile(name) for name in written}
+        self.set_in_spoolman("0.90")
+        self.meanwhile(other.sync, lambda: self.orca.syncer().loaded(imported, written))
+        self.orca.save(self.edited)
+        self.assertEqual((self.in_spoolman(), self.spoolman.patches), ("0.90", []))
 
     def share_a_preset(self, filament_id):
         """Up to 0.2.4 a new spool took the name another spool's preset still had. OrcaSlicer has spool 4 loaded."""

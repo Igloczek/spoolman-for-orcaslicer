@@ -3,15 +3,18 @@
 from __future__ import annotations
 
 import copy
+import functools
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from .catalog import Catalog
 from .config import EXTRA_PREFIX, SYNCED
 from .edits import Edits, before_writing, equal, in_old_memory, opened, remember, take_edits, with_own_values
 from .files import read_json, read_own_json, write_json
+from .lock import one_window
 from .log import log
 from .naming import Target, in_common, is_name_of, recipients, targets_for, unique_names
 from .presets import (
@@ -52,6 +55,8 @@ class Report:
     fields_added: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
     loaded: list[str] = field(default_factory=list)  # applied to the running OrcaSlicer already
+    postponed: list[str] = field(default_factory=list)  # saved in OrcaSlicer while the sync ran
+    written: dict[str, dict] = field(default_factory=dict)  # each preset as this sync left its file
     stale: int = 0  # presets whose name changed in Spoolman but that couldn't be renamed now
     note: str = ""
 
@@ -80,6 +85,7 @@ class Report:
                 ("Saved to Spoolman", self.pushed),
                 *self.unsent,
                 ("Replaced by another preset's value for the same filament", self.overruled),
+                ("Not updated, as you saved it during the sync; sync again", self.postponed),
                 ("New Spoolman fields", self.fields_added),
                 ("Errors", self.errors),
             )
@@ -124,6 +130,27 @@ def holds_settings_of(entry: dict, saved: dict) -> bool:
     return in_common(meant_for.get(saved["filament_id"], {}), meant_for.get(preset_id(entry), {}))
 
 
+def saved_again(path: Path, there: dict | None, saved: dict | None) -> bool:
+    """Whether OrcaSlicer saved this preset after the sync read it, the first (`saved`) or the second time."""
+    now = read_preset(path)
+    return bool(now) and (now != there or (bool(saved) and now != saved))
+
+
+WAIT_NOTE = "Spoolman: waiting for another OrcaSlicer window to finish its sync. If this lasts, close that window."
+
+
+def alone(method: Callable) -> Callable:
+    """From reading the sync state to writing it, no other OrcaSlicer window may do the same: one would write
+    back what it read and drop what the other recorded."""
+
+    @functools.wraps(method)
+    def locked(self: Syncer, *args: Any, **kwargs: Any) -> Any:
+        with one_window(self.state_path.with_name("state.lock"), self.long_wait):
+            return method(self, *args, **kwargs)
+
+    return locked
+
+
 class Syncer:
     """Spoolman <-> preset files. Knows nothing of OrcaSlicer itself, so it is tested on its own.
 
@@ -144,11 +171,13 @@ class Syncer:
         rename_live: Callable[[str, str], bool] | None = None,
         session: str = "",
         in_memory: Callable[[str], dict | None] | None = None,
+        long_wait: Callable[[], None] = lambda: log(WAIT_NOTE),
     ):
         self.spoolman, self.catalog, self.folder, self.state_path = spoolman, catalog, folder, state_path
         self.per_spool, self.version = per_spool, version
         self.delete_live, self.rename_live = delete_live, rename_live
         self.session, self.in_memory = session, in_memory  # this OrcaSlicer, and a preset as it has it loaded
+        self.long_wait = long_wait
 
     def loaded_preset(self, name: str) -> dict | None:
         return self.in_memory(name) if self.in_memory else None
@@ -292,6 +321,7 @@ class Syncer:
                     pushed_by[fid, name] = known["name"]
         return pushed, found
 
+    @alone
     def sync(self, live: bool = False) -> Report:
         """Bring the preset files in line with Spoolman.
 
@@ -406,7 +436,7 @@ class Syncer:
                 if key not in keys and "name" in replaced_entry and preset_id(replaced_entry) == target.filament_id:
                     unwritten[key] = {"name": replaced_entry["name"], "removed": True}
             unwritten[target.key] = {
-                **before_writing(entry, preset, there),
+                **before_writing(entry, preset, saved or there),
                 "name": old_name if rename else name,
                 "parent": parent,
                 "built": known.get("built") or {},
@@ -444,6 +474,10 @@ class Syncer:
             target, entry, build, rename, name, path, old_name, old_path, saved, there, edits, built, parent, preset = (
                 write
             )
+            if saved_again(old_path, there, saved):
+                new_state[target.key] = unwritten[target.key]  # the next sync takes the edit
+                report.postponed.append(old_name or name)
+                continue
             renamed = False
             if rename:
                 save_preset(path, preset)  # a new preset, and a new Orca Cloud copy
@@ -456,6 +490,10 @@ class Syncer:
                 else:
                     path.unlink(missing_ok=True)
                     report.stale += 1
+                    if saved_again(old_path, there, saved):  # unsaved edits can be why the rename failed
+                        new_state[target.key] = unwritten[target.key]
+                        report.postponed.append(old_name)
+                        continue
                     name, path = old_name, old_path
                     built, parent, preset = build(name, saved, edits)
             new_state[target.key] = {
@@ -465,6 +503,7 @@ class Syncer:
                 "built": built,
                 "shares_with": target.shares_with,
             }
+            report.written[name] = preset
             # A preset an earlier version wrote in the system's encoding is one OrcaSlicer can't read.
             if renamed or (saved == preset and old_path == path and read_json(path) == saved):
                 continue
@@ -503,6 +542,7 @@ class Syncer:
             report.errors.append(f"Couldn't save the sync state: {exc}")
         return report
 
+    @alone
     def opened(self) -> None:
         """OrcaSlicer has started: note what it loaded, before a save or a sync."""
         state = self.state()
@@ -514,18 +554,26 @@ class Syncer:
         if state:
             self.save_state(state)
 
-    def loaded(self, names: list[str]) -> None:
-        """OrcaSlicer has loaded these presets as their files are."""
+    @alone
+    def loaded(self, imported: dict[str, dict], written: dict[str, dict]) -> None:
+        """OrcaSlicer has loaded these presets (`imported`: what their files held) after a sync that left them
+        as `written`. Another window's sync may have changed a file since: then this OrcaSlicer has an older
+        value. One that isn't the sync's is an edit saved before the import, and stays one."""
         state = self.state()
         for entry in state.values():
-            if entry.get("name") in names and self.session in entry.get("sessions", {}):
-                entry["sessions"][self.session]["holds"] = {}
+            name, file = entry.get("name"), entry.get("file") or {}
+            if name in imported and self.session in entry.get("sessions", {}):
+                ours = {k: v for k, v in written.get(name, {}).items() if k in file and k in imported[name]}
+                entry["sessions"][self.session]["holds"] = {
+                    k: v for k, v in ours.items() if equal(k, v, imported[name][k]) and not equal(k, v, file[k])
+                }
         self.save_state(state)
 
     @staticmethod
     def names(state: dict) -> set[str]:
         return {entry["name"] for entry in state.values() if entry.get("name") and not entry.get("removed")}
 
+    @alone
     def push_saved(self, name: str) -> Report:
         """Write the settings of a preset just saved in OrcaSlicer to Spoolman."""
         report = Report()
