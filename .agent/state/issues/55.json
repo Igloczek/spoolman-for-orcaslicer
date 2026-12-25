@@ -18,6 +18,11 @@
       "id": "original",
       "summary": "With live renames (OrcaSlicer 2.6), renaming a spool's preset to the name another spool gives up in the same sync deletes the renamed preset's file until the next sync.",
       "status": "open"
+    },
+    {
+      "id": "wrong-slot",
+      "summary": "In the same case a filament slot moves to the other spool's preset and stays there, so prints would be booked to the wrong spool (0.2.4, live renames only). Acceptance: a test that fails before the fix, where with live renames slot A follows spool 1 and slot B follows spool 4 after the first and later syncs.",
+      "status": "open"
     }
   ],
   "positions": [
@@ -51,6 +56,11 @@
       "at": "2026-12-25T11:39:30Z",
       "by": "workflow:6b2b7001afa7eb4bcc9ab299ef8372cd",
       "action": "position"
+    },
+    {
+      "at": "2026-12-25T11:39:45Z",
+      "by": "workflow:6b2b7001afa7eb4bcc9ab299ef8372cd/agent",
+      "action": "item add wrong-slot"
     }
   ],
   "own": {
