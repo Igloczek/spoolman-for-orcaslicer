@@ -26,6 +26,7 @@ SESSION_DAYS = 30  # an OrcaSlicer not heard from for this long is closed
 class Edits:
     extra: dict[str, str | None] = field(default_factory=dict)  # for Spoolman; None clears a field
     kept: list[str] = field(default_factory=list)  # settings with nothing Spoolman can hold
+    unsure: list[str] = field(default_factory=list)  # settings where what the user changed isn't known
     restored: dict[str, Any] = field(default_factory=dict)  # saved from old memory: the values they had
 
 
@@ -99,7 +100,7 @@ def take_edits(
     def keep_unsent(key: str, now: Any) -> None:
         file[key] = now
         own[key] = {"list": now, "base": now}
-        result.kept.append(SYNCED[key][0])
+        result.unsure.append(SYNCED[key][0])
 
     for key, now in saved.items():
         definition = fields.get(EXTRA_PREFIX + key) if key in SYNCED else None
@@ -140,14 +141,16 @@ def take_edits(
             file[key] = now
         own.pop(key, None)
         shared, value = shared_value(key, now, base, profile.get(key))
+        sure = True
         for other_base in writers:  # a closed OrcaSlicer may have written it, meaning another value
             other_shared, other_value = shared_value(key, now, other_base, profile.get(key))
-            shared = shared and not (other_shared and other_value != value)
+            sure = sure and not (shared and other_shared and other_value != value)
+        shared = shared and sure
         encoded = encode_extra(definition, value) if shared and value is not None else None
         if not shared or (value is not None and encoded is None):
             own[key] = {"list": now, "base": base, "local": True}
             if several:
-                result.kept.append(SYNCED[key][0])
+                (result.kept if sure else result.unsure).append(SYNCED[key][0])
             continue
         if several:
             own[key] = {"list": now, "base": base, "value": encoded}

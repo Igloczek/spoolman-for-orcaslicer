@@ -201,7 +201,8 @@ values, or clear one nozzle type, the Spoolman field is cleared and the other
 spools use their profile's values. If you tune nozzle types separately, those
 values stay in that preset, and the plugin says so. It also does that when it
 can't tell what you changed, for example with edits made before updating the
-plugin: enter the value in Spoolman, or change it once more, to share it.
+plugin or in another OrcaSlicer window: enter the value in Spoolman, or change
+it once more, to share it.
 
 </details>
 

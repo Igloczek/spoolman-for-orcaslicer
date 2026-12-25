@@ -16,7 +16,7 @@ from .orca_host import can_drive_orca, message, notify, orca, preset_in_memory, 
 from .pages import ICON_INLINE, LIVE_NOTE, SETTINGS_HTML
 from .presets import filament_folder, preset_path
 from .spoolman import Spoolman, SpoolmanError, normalize_url
-from .sync import KEPT_NOTE, Report, Syncer, take_over_storage
+from .sync import Report, Syncer, take_over_storage
 
 
 class Plugin:
@@ -26,7 +26,7 @@ class Plugin:
     sync_lock = threading.Lock()
     resync_started = False
     session = uuid.uuid4().hex  # this OrcaSlicer, among the windows and runs that share the sync state
-    kept_told: ClassVar[dict[str, list[str]]] = {}  # preset -> what the user was told stays in it
+    kept_told: ClassVar[dict[str, list]] = {}  # preset -> what the user was told stays in it
     stop = threading.Event()  # set when the plugin unloads (reload, disable, quitting)
 
     @classmethod
@@ -171,7 +171,7 @@ def sync_now(automatic: bool, live: bool) -> None:
         if report.needs_restart and not can_drive_orca():
             report.note = LIVE_NOTE
         # Renames (grams left) are routine; anything else is worth a message.
-        news = report.created or report.updated or report.removed or report.kept or report.overruled
+        news = report.created or report.updated or report.removed or report.staying or report.overruled
         if not automatic or news or report.errors:
             message(report.summary(), icon="warning" if report.errors else "info")
         if automatic and not live and report.stale:
@@ -226,9 +226,10 @@ def push_saved(name: str) -> None:
             report = Plugin.syncer().push_saved(name)
             if report.pushed:
                 log("saved to Spoolman: " + "; ".join(report.pushed))
-            told = report.kept == Plugin.kept_told.get(name) or not report.kept
-            if told or notify(f"{KEPT_NOTE}: " + "; ".join(report.kept)):
-                Plugin.kept_told[name] = report.kept
+            staying = report.staying
+            told = staying == Plugin.kept_told.get(name) or not staying
+            if told or notify("\n".join(f"{note}: " + "; ".join(items) for note, items in staying)):
+                Plugin.kept_told[name] = staying
         except Exception as exc:
             log(f"saving {name!r} to Spoolman failed: {exc}")
             message(f"Couldn't save {name} to Spoolman:\n{exc}\n\nThe next sync tries again.", icon="warning")

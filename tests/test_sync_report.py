@@ -38,12 +38,29 @@ class SyncReport(unittest.TestCase):
         return [call.args[0] for call in self.message.call_args_list]
 
     def test_an_automatic_sync_names_edits_that_did_not_reach_spoolman(self):
-        for field in ("kept", "overruled"):
+        for field in ("kept", "unsure", "overruled"):
             with self.subTest(field=field):
                 self.message.reset_mock()
                 shown = self.sync(Report(**{field: ["PLA: Flow ratio"]}))
                 self.assertEqual(len(shown), 1)
                 self.assertIn("PLA: Flow ratio", shown[0])
+
+    def test_an_edit_that_stays_in_its_preset_says_why(self):
+        kept, unsure = "Spoolman holds one value for every nozzle type", "can't tell what was changed"
+        for field, says, not_says in (("kept", kept, unsure), ("unsure", unsure, kept)):
+            report = Report(**{field: ["PLA: Flow ratio"]})
+            app.notify.reset_mock()
+            app.notify.return_value = True
+            with mock.patch.object(self.syncer, "push_saved", return_value=report), self.subTest(field=field):
+                app.Plugin.kept_told.clear()
+                for _ in range(2):  # told once
+                    app.push_saved("PLA")
+                app.notify.assert_called_once()
+                for text in (app.notify.call_args.args[0], report.summary()):
+                    self.assertIn(says, text)
+                    self.assertIn("PLA: Flow ratio", text)
+                    self.assertNotIn(not_says, text)
+                    self.assertEqual("enter the value in Spoolman" in text, field == "unsure")
 
     def test_a_routine_automatic_sync_is_silent(self):
         for report in (Report(), Report(renamed=["a -> b"]), Report(pushed=["PLA: Flow ratio"])):

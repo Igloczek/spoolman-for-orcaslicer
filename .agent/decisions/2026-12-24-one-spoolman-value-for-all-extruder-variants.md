@@ -18,7 +18,7 @@ The edited preset keeps its own list until Spoolman holds another value than the
 
 The state is saved once before the presets are written: a list that waits for another printer is only there afterwards.
 
-**Known gap, accepted:** a list that waits in the state for another printer is lost when 0.2.4 or older syncs in between: it drops what it doesn't know from the state. 0.2.4 itself keeps such a list in the preset, also where it doesn't fit. The way out, in the changelog: select the printer the list is for and sync before going back.
+**Known gap, accepted:** a list that waits in the state for another printer is lost when 0.2.4 or older syncs in between: it drops what it doesn't know from the state. 0.2.4 itself keeps such a list in the preset, also where it doesn't fit. The way out, in the changelog: select the printer the list is for and sync before going back. It works for one number of nozzle types only: the other lists wait again.
 
 **To check with OrcaSlicer 2.6,** which loads presets live: two windows opened together at the first run after the update.
 

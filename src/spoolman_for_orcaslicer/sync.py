@@ -27,6 +27,10 @@ from .presets import (
 from .spoolman import Spoolman, SpoolmanError
 
 KEPT_NOTE = "Kept in this preset only (Spoolman holds one value for every nozzle type)"
+UNSURE_NOTE = (
+    "Kept in this preset only (the plugin can't tell what was changed; to share it, "
+    "enter the value in Spoolman or change it once more in OrcaSlicer)"
+)
 
 
 @dataclass
@@ -37,6 +41,7 @@ class Report:
     removed: list[str] = field(default_factory=list)
     pushed: list[str] = field(default_factory=list)
     kept: list[str] = field(default_factory=list)  # edits Spoolman can't hold: they stay in the preset
+    unsure: list[str] = field(default_factory=list)  # edits it can't be sure of: they stay too
     overruled: list[str] = field(default_factory=list)  # edits that lost to another preset's
     fields_added: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
@@ -47,6 +52,11 @@ class Report:
     @property
     def changed(self) -> bool:
         return bool(self.created or self.updated or self.renamed or self.removed)
+
+    @property
+    def staying(self) -> list[tuple[str, list[str]]]:
+        """Why edits stay in their preset, and which."""
+        return [(note, items) for note, items in ((KEPT_NOTE, self.kept), (UNSURE_NOTE, self.unsure)) if items]
 
     @property
     def needs_restart(self) -> bool:
@@ -61,7 +71,7 @@ class Report:
                 ("Renamed", self.renamed),
                 ("Removed", self.removed),
                 ("Saved to Spoolman", self.pushed),
-                (KEPT_NOTE, self.kept),
+                *self.staying,
                 ("Replaced by another preset's value for the same filament", self.overruled),
                 ("New Spoolman fields", self.fields_added),
                 ("Errors", self.errors),
@@ -125,6 +135,8 @@ class Syncer:
         """Write edited settings to the Spoolman filaments sharing them."""
         if edits.kept:
             report.kept.append(f"{name}: " + ", ".join(edits.kept))
+        if edits.unsure:
+            report.unsure.append(f"{name}: " + ", ".join(edits.unsure))
         if edits.extra:
             for fid in fids:
                 self.spoolman.set_filament_extra(fid, edits.extra)

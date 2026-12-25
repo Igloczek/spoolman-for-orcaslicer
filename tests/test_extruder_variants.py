@@ -8,6 +8,7 @@ import copy
 import json
 import os
 import random
+import sys
 import time
 from unittest import mock
 
@@ -437,8 +438,8 @@ class VariantEdits(VariantsBase):
         self.forget_new_state()
         self.orca.save(self.edited, notify=False)  # 0.98 for every variant
         self.orca.restart()
-        self.assertEqual(self.syncer().sync().kept, [f"{self.edited}: Flow ratio"])
-        self.assertEqual(self.syncer().sync().kept, [])
+        self.assertEqual(self.syncer().sync().unsure, [f"{self.edited}: Flow ratio"])
+        self.assertEqual(self.syncer().sync().unsure, [])
         self.assert_file(self.edited, "0.98")
         self.set_in_spoolman("0.9")
         self.syncer().sync()
@@ -547,7 +548,7 @@ class VariantEdits(VariantsBase):
         self.orca.edit(self.edited, FLOW, "0.95")
         self.orca.session = "just started"
         report = self.orca.save(self.edited)
-        self.assertEqual((report.kept, self.spoolman.patches), ([f"{self.edited}: Flow ratio"], []))
+        self.assertEqual((report.unsure, report.kept, self.spoolman.patches), ([f"{self.edited}: Flow ratio"], [], []))
         self.orca.edit(self.edited, FLOW, "0.96")
         self.orca.save(self.edited)
         self.assertEqual(self.in_spoolman(), "0.96")
@@ -566,7 +567,7 @@ class VariantEdits(VariantsBase):
         second = self.window_that_missed_a_sync()
         second.save(self.edited, notify=False)
         report = second.sync()
-        self.assertEqual((report.kept, self.spoolman.patches), ([f"{self.edited}: Flow ratio"], []))
+        self.assertEqual((report.unsure, report.kept, self.spoolman.patches), ([f"{self.edited}: Flow ratio"], [], []))
         self.assert_file(self.sibling, "0.93")
 
     def test_a_sync_before_the_plugin_looked_at_a_window(self):
@@ -585,14 +586,14 @@ class VariantEdits(VariantsBase):
         second.edit(self.edited, FLOW, "0.98", 0)
         second.save(self.edited, notify=False)
         report = self.orca.sync()
-        self.assertEqual((report.kept, self.spoolman.patches), ([f"{self.edited}: Flow ratio"], []))
+        self.assertEqual((report.unsure, report.kept, self.spoolman.patches), ([f"{self.edited}: Flow ratio"], [], []))
         self.assert_file(self.edited, ["0.98", *["0.93"] * 5])
 
     def test_a_sync_leaves_the_save_of_a_window_nobody_knows(self):
         second = self.window_that_missed_a_sync()
         second.save(self.edited, notify=False)
         report = self.orca.sync()
-        self.assertEqual((report.kept, self.spoolman.patches), ([f"{self.edited}: Flow ratio"], []))
+        self.assertEqual((report.unsure, report.kept, self.spoolman.patches), ([f"{self.edited}: Flow ratio"], [], []))
         self.assert_file(self.sibling, "0.93")
 
     def test_a_sync_leaves_several_new_values_from_another_window(self):
@@ -604,7 +605,7 @@ class VariantEdits(VariantsBase):
         self.orca.edit(self.edited, FLOW, "0.95", 0)
         self.orca.save(self.edited, notify=False)
         report = second.sync()
-        self.assertEqual((report.kept, self.spoolman.patches), ([f"{self.edited}: Flow ratio"], []))
+        self.assertEqual((report.unsure, report.kept, self.spoolman.patches), ([f"{self.edited}: Flow ratio"], [], []))
 
     def test_an_edit_on_old_memory_while_the_preset_has_its_own_list(self):
         self.set_in_spoolman("0.93")
@@ -625,7 +626,7 @@ class VariantEdits(VariantsBase):
         second.edit(self.edited, FLOW, "0.98", 0)
         second.save(self.edited, notify=False)
         report = self.orca.syncer().push_saved(self.edited)
-        self.assertEqual((report.kept, self.spoolman.patches), ([f"{self.edited}: Flow ratio"], []))
+        self.assertEqual((report.unsure, report.kept, self.spoolman.patches), ([f"{self.edited}: Flow ratio"], [], []))
 
     def test_a_list_that_has_to_wait_survives_a_sync_that_breaks_off(self):
         tuned = ["0.95", "0.97", *["0.98"] * 4]
@@ -633,8 +634,8 @@ class VariantEdits(VariantsBase):
         self.orca.save(self.edited, notify=False)
         many, self.profile_values[FLOW] = self.profile_values[FLOW], "0.98"
         with (
-            mock.patch("spoolman_for_orcaslicer.sync.remove_preset"),
-            mock.patch("spoolman_for_orcaslicer.sync.save_preset", side_effect=self.write_then_die),
+            mock.patch.object(sys.modules[Syncer.__module__], "remove_preset"),
+            mock.patch.object(sys.modules[Syncer.__module__], "save_preset", side_effect=self.write_then_die),
             self.assertRaises(KeyboardInterrupt),
         ):
             self.syncer().sync()
@@ -647,6 +648,18 @@ class VariantEdits(VariantsBase):
         path.write_text(json.dumps(preset), encoding="utf-8")
         if path.stem == self.edited:
             raise KeyboardInterrupt
+
+    def test_an_edit_lost_when_closing_that_could_mean_two_values_stays(self):
+        """0.98 on top of 0.93, or 0.93 on top of the 0.98 the first window still has?"""
+        self.set_in_spoolman("0.93")
+        self.orca.sync()
+        second = OrcaSlicer(self)
+        second.edit(self.edited, FLOW, "0.98", 0)
+        second.save(self.edited, notify=False)
+        second.restart()
+        report = second.sync()
+        self.assertEqual((report.unsure, report.kept), ([f"{self.edited}: Flow ratio"], []))
+        self.assertEqual((self.in_spoolman(), self.spoolman.patches), ("0.93", []))
 
     def test_an_edit_lost_when_closing_is_sent_despite_older_windows(self):
         self.set_in_spoolman("0.93")
