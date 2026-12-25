@@ -171,7 +171,7 @@ def sync_now(automatic: bool, live: bool) -> None:
         if report.needs_restart and not can_drive_orca():
             report.note = LIVE_NOTE
         # Renames (grams left) are routine; anything else is worth a message.
-        news = report.created or report.updated or report.removed or report.staying or report.overruled
+        news = report.created or report.updated or report.removed or report.unsent or report.overruled
         if not automatic or news or report.errors:
             message(report.summary(), icon="warning" if report.errors else "info")
         if automatic and not live and report.stale:
@@ -226,10 +226,10 @@ def push_saved(name: str) -> None:
             report = Plugin.syncer().push_saved(name)
             if report.pushed:
                 log("saved to Spoolman: " + "; ".join(report.pushed))
-            staying = report.staying
-            told = staying == Plugin.kept_told.get(name) or not staying
-            if told or notify("\n".join(f"{note}: " + "; ".join(items) for note, items in staying)):
-                Plugin.kept_told[name] = staying
+            unsent = report.unsent
+            told = unsent == Plugin.kept_told.get(name) or not unsent
+            if told or notify("\n".join(f"{note}: " + "; ".join(items) for note, items in unsent)):
+                Plugin.kept_told[name] = unsent
         except Exception as exc:
             log(f"saving {name!r} to Spoolman failed: {exc}")
             message(f"Couldn't save {name} to Spoolman:\n{exc}\n\nThe next sync tries again.", icon="warning")

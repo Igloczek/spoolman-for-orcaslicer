@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -12,7 +13,7 @@ from .config import EXTRA_PREFIX, SYNCED
 from .edits import Edits, before_writing, equal, in_old_memory, opened, remember, take_edits, with_own_values
 from .files import read_json, read_own_json, write_json
 from .log import log
-from .naming import Target, targets_for
+from .naming import Target, in_common, recipients, targets_for
 from .presets import (
     adopt_stray_presets,
     build_preset,
@@ -31,6 +32,10 @@ UNSURE_NOTE = (
     "Kept in this preset only (the plugin can't tell what was changed; to share it, "
     "enter the value in Spoolman or change it once more in OrcaSlicer)"
 )
+LOST_NOTE = (
+    "Not saved to Spoolman (this preset's filament has no active spool, has changed, or no longer "
+    "shares its settings; to keep the value, enter it in Spoolman)"
+)
 
 
 @dataclass
@@ -42,6 +47,7 @@ class Report:
     pushed: list[str] = field(default_factory=list)
     kept: list[str] = field(default_factory=list)  # edits Spoolman can't hold: they stay in the preset
     unsure: list[str] = field(default_factory=list)  # edits it can't be sure of: they stay too
+    lost: list[str] = field(default_factory=list)  # edits that no longer have a filament to go to
     overruled: list[str] = field(default_factory=list)  # edits that lost to another preset's
     fields_added: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
@@ -54,9 +60,10 @@ class Report:
         return bool(self.created or self.updated or self.renamed or self.removed)
 
     @property
-    def staying(self) -> list[tuple[str, list[str]]]:
-        """Why edits stay in their preset, and which."""
-        return [(note, items) for note, items in ((KEPT_NOTE, self.kept), (UNSURE_NOTE, self.unsure)) if items]
+    def unsent(self) -> list[tuple[str, list[str]]]:
+        """Why edits didn't go to Spoolman, and which."""
+        notes = ((KEPT_NOTE, self.kept), (UNSURE_NOTE, self.unsure), (LOST_NOTE, self.lost))
+        return [(note, items) for note, items in notes if items]
 
     @property
     def needs_restart(self) -> bool:
@@ -71,7 +78,7 @@ class Report:
                 ("Renamed", self.renamed),
                 ("Removed", self.removed),
                 ("Saved to Spoolman", self.pushed),
-                *self.staying,
+                *self.unsent,
                 ("Replaced by another preset's value for the same filament", self.overruled),
                 ("New Spoolman fields", self.fields_added),
                 ("Errors", self.errors),
@@ -94,6 +101,27 @@ def belongs(entry: dict, saved: dict) -> bool:
     """Whether a preset file is this entry's own, before or after a sync that broke off: a name can pass to
     another spool."""
     return saved.get("filament_id") in [(entry.get(k) or {}).get("filament_id") for k in ("built", "writing")]
+
+
+def same_filaments(entry: dict, saved: dict) -> bool:
+    """Whether a preset file is this entry's own, also under the id of another spool of the same filament."""
+    meant = entry["meant_for"].get(saved["filament_id"])
+    return belongs(entry, saved) or (bool(meant) and meant == entry["meant_for"].get(preset_id(entry)))
+
+
+def for_same_filament(state: dict, saved: dict | None, target: Target) -> bool:
+    """Whether a preset file is the target's, or that of an earlier spool of the same filament."""
+    if not saved or saved.get("filament_id") == target.filament_id:
+        return bool(saved)
+    earlier = [e["meant_for"].get(saved.get("filament_id"), {}) for e in state.values() if belongs(e, saved)]
+    return any(in_common(meant, target.meant_for) for meant in earlier)
+
+
+def holds_settings_of(entry: dict, saved: dict) -> bool:
+    """Whether a preset file has this entry's settings: OrcaSlicer may still write the id the preset had before
+    its shared profile got another first filament, or its name another spool of the same filament."""
+    meant_for = entry["meant_for"]
+    return in_common(meant_for.get(saved["filament_id"], {}), meant_for.get(preset_id(entry), {}))
 
 
 class Syncer:
@@ -133,9 +161,14 @@ class Syncer:
 
     def state(self) -> dict:
         """The sync state. A rename that broke off after OrcaSlicer had deleted the old preset is done, and so
-        is a new preset whose file is there."""
+        is a new preset whose file is there. "meant_for" says for each id a preset's file can have which
+        filaments its edits are for; versions without it stored only who got them."""
         state = read_own_json(self.state_path) or {}
-        for entry in state.values():
+        for key, entry in state.items():
+            if "meant_for" not in entry:
+                fids = entry.get("shares_with") or ([int(key)] if key.isdigit() else [])
+                ids = [entry[k]["filament_id"] for k in ("built", "writing") if entry.get(k)]
+                entry["meant_for"] = {i: {str(fid): None for fid in fids} for i in ids}
             if "writing" in entry and not entry["built"]:
                 file = read_preset(preset_path(self.folder, entry["name"])) or {}
                 if file.get("filament_id") == entry["writing"]["filament_id"]:
@@ -166,6 +199,73 @@ class Syncer:
             for fid in fids:
                 self.spoolman.set_filament_extra(fid, edits.extra)
             report.pushed.append(f"{name}: " + ", ".join(k[len(EXTRA_PREFIX) :] for k in edits.extra))
+
+    def send_edits(
+        self,
+        state: dict,
+        targets: list[Target],
+        strangers: dict[str, dict],
+        spools: list[dict],
+        fields: dict[str, dict],
+        report: Report,
+    ) -> tuple[dict[int, dict], dict[str, tuple[dict | None, list[str]]]]:
+        """Send the edits saved in OrcaSlicer, before any preset is built: every preset sharing those settings
+        (other spools, other filaments with the same Orca: Profile) is built with them. Returns what each
+        filament got, and for each preset its own file and the settings edited in it."""
+        pushed: dict[int, dict] = {}
+        pushed_by: dict[tuple[int, str], str] = {}
+        found: dict[str, tuple[dict | None, list[str]]] = {key: (None, []) for key in strangers}
+        staying = [t.key for t in targets if t.key in state and t.key not in strangers]
+        # The presets that go first: where both were edited, the one that stays wins.
+        for key in [k for k in state if k not in staying] + staying:
+            known = state[key]
+            if not known.get("name") or known.get("removed"):
+                continue
+            try:
+                path = preset_path(self.folder, known["name"])
+            except SpoolmanError:
+                continue
+            if not is_ours(path):
+                continue
+            saved = read_preset(path)
+            own_file = saved if saved and same_filaments(known, saved) else None
+            if key in staying:
+                edited = edits_in(own_file, known.get("built"))
+                if "writing" in known:  # the sync that wrote it broke off: only what differs from that too
+                    edited = [k for k in edits_in(own_file, known["writing"]) if k in edited]
+                found[key] = (own_file, edited)
+            if not saved:
+                continue
+            others = [e for k, e in state.items() if k != key and e.get("name") == known["name"]]
+            if not own_file and any(belongs(e, saved) for e in others):
+                continue  # the name passed on in a sync that broke off
+            ours = holds_settings_of(known, saved)
+            # What a file of another preset has stays out of the state too.
+            edits = self.take_edits(known if ours else copy.deepcopy(known), saved, fields, just_saved=False)
+            meant = known["meant_for"][saved["filament_id"]] if ours else {}
+            # Its spool is gone, and without a time the filament's number may be another server's by now.
+            untold = key not in staying and None in meant.values()
+            fids = [] if untold else recipients(key, meant, spools)
+            if key not in staying or not fids:
+                lost = [] if fids else [label for label in edits.labels if label not in edits.kept + edits.unsure]
+                lost += edits.kept + edits.unsure
+                if key in strangers:
+                    waiting = [SYNCED[k][0] for k, own in known.get("own", {}).items() if own.get("value") is None]
+                    lost += [label for label in waiting if label not in lost]
+                if lost:
+                    report.lost.append(f"{known['name']}: " + ", ".join(lost))
+                edits = Edits(extra=edits.extra if fids else {})
+            self.push(fids, known["name"], edits, report)
+            for name, value in edits.extra.items():
+                for fid in fids:
+                    earlier = pushed.setdefault(fid, {})
+                    if name in earlier and earlier[name] != value:
+                        overruled = f"{pushed_by[fid, name]}: {SYNCED[name[len(EXTRA_PREFIX) :]][0]}"
+                        if overruled not in report.overruled:
+                            report.overruled.append(overruled)
+                    earlier[name] = value
+                    pushed_by[fid, name] = known["name"]
+        return pushed, found
 
     def sync(self, live: bool = False) -> Report:
         """Bring the preset files in line with Spoolman.
@@ -199,44 +299,23 @@ class Syncer:
                     state[target.key] = {**state.pop(key), "shares_with": target.shares_with}
                     if there and "name" in there:  # OrcaSlicer may write that one back: the sync still removes it
                         state[f"removed:{there['name']}"] = there
+        # Another server's spool or filament under this id, or a spool that holds another filament now: it gets a
+        # new preset under its own name, as OrcaSlicer may still have the old one loaded.
+        strangers = {
+            t.key: state[t.key]
+            for t in targets
+            if (meant := state.get(t.key, {}).get("meant_for", {}).get(preset_id(state.get(t.key, {}))))
+            and not in_common(meant, t.meant_for)
+        }
         # Before the files are read: what is saved after this is an edit the next sync finds.
-        memory = {t.key: self.loaded_preset(state.get(t.key, {}).get("name") or t.name) for t in targets}
-
-        # Edits saved in OrcaSlicer go to Spoolman first, so every preset sharing those settings
-        # (other spools, other filaments with the same Orca: Profile) is built with them below.
-        pushed: dict[int, dict] = {}
-        pushed_by: dict[tuple[int, str], str] = {}
-        found: dict[str, tuple[dict | None, list[str]]] = {}
-        for target in targets:
-            known = state.get(target.key, {})
-            if not known.get("name") or known.get("removed"):
-                continue
-            try:
-                path = preset_path(self.folder, known["name"])
-            except SpoolmanError:
-                continue
-            if not is_ours(path):
-                continue
-            saved = read_preset(path)
-            if saved and "writing" in known and not belongs(known, saved):
-                continue
-            edited = edits_in(saved, known.get("built"))
-            if "writing" in known:  # the sync that wrote it broke off: only what differs from that too
-                edited = [k for k in edits_in(saved, known["writing"]) if k in edited]
-            found[target.key] = (saved, edited)
-            if not saved:
-                continue
-            edits = self.take_edits(known, saved, fields, just_saved=False)
-            self.push(target.shares_with, known["name"], edits, report)
-            for key, value in edits.extra.items():
-                for fid in target.shares_with:
-                    earlier = pushed.setdefault(fid, {})
-                    if key in earlier and earlier[key] != value:
-                        lost = f"{pushed_by[fid, key]}: {SYNCED[key[len(EXTRA_PREFIX) :]][0]}"
-                        if lost not in report.overruled:
-                            report.overruled.append(lost)
-                    earlier[key] = value
-                    pushed_by[fid, key] = known["name"]
+        memory = {
+            t.key: self.loaded_preset((t.key not in strangers and state.get(t.key, {}).get("name")) or t.name)
+            for t in targets
+        }
+        pushed, found = self.send_edits(state, targets, strangers, spools, fields, report)
+        for key, entry in strangers.items():
+            del state[key]
+            state[f"removed:{entry['name']}"] = {"name": entry["name"], "removed": True}
 
         # Nothing is written before the state knows of it: a sync that breaks off would otherwise take its
         # own presets for edits. `unwritten` is that state, and `writes` what follows.
@@ -278,7 +357,8 @@ class Syncer:
                             f"{checked.name} is a preset of yours, not a Spoolman one; "
                             "rename it to let the plugin manage this spool"
                         )
-                saved, edits = found.get(target.key) or (read_preset(old_path), [])
+                there = read_preset(old_path)
+                saved, edits = found.get(target.key) or (there if for_same_filament(state, there, target) else None, [])
                 built, parent, preset = build(name, saved, edits)
             except SpoolmanError as exc:
                 report.errors.append(str(exc))
@@ -286,13 +366,20 @@ class Syncer:
                     new_state[target.key] = known
                 continue
 
+            entry["meant_for"] = {
+                filament_id: meant
+                for other in state.values()
+                if other is known or other.get("name") == name
+                for filament_id, meant in other.get("meant_for", {}).items()
+                if in_common(meant, target.meant_for)
+            } | {target.filament_id: target.meant_for}
             remember(entry, preset, self.session, memory[target.key])
             # The preset this one replaces, under another name, goes: its edits don't count any more.
             for key, replaced_entry in state.items():
                 if key not in keys and "name" in replaced_entry and preset_id(replaced_entry) == target.filament_id:
                     unwritten[key] = {"name": replaced_entry["name"], "removed": True}
             unwritten[target.key] = {
-                **before_writing(entry, preset, saved),
+                **before_writing(entry, preset, there),
                 "name": old_name if rename else name,
                 "parent": parent,
                 "built": known.get("built") or {},
@@ -302,7 +389,22 @@ class Syncer:
             }
 
             writes.append(
-                (target, entry, build, rename, name, path, old_name, old_path, saved, edits, built, parent, preset)
+                (
+                    target,
+                    entry,
+                    build,
+                    rename,
+                    name,
+                    path,
+                    old_name,
+                    old_path,
+                    saved,
+                    there,
+                    edits,
+                    built,
+                    parent,
+                    preset,
+                )
             )
 
         try:
@@ -312,7 +414,9 @@ class Syncer:
             report.updated += [n for n in replaced if n in self.names(state)]
             return report
         for write in writes:
-            target, entry, build, rename, name, path, old_name, old_path, saved, edits, built, parent, preset = write
+            target, entry, build, rename, name, path, old_name, old_path, saved, there, edits, built, parent, preset = (
+                write
+            )
             renamed = False
             if rename:
                 save_preset(path, preset)  # a new preset, and a new Orca Cloud copy
@@ -340,7 +444,7 @@ class Syncer:
             if old_path != path:
                 old_path.unlink(missing_ok=True)
             save_preset(path, preset)
-            (report.updated if saved else report.created).append(name)
+            (report.updated if there else report.created).append(name)
 
         # Presets whose update earlier versions left where OrcaSlicer doesn't look: load them now.
         report.updated += [
@@ -404,11 +508,19 @@ class Syncer:
         if not saved or not is_ours(path):
             return report
         # A sync that gives the name to another spool broke off: whose file is it?
-        named = {k: e for k, e in named.items() if belongs(e, saved) or (len(named) == 1 and "writing" not in e)}
+        named = {k: e for k, e in named.items() if belongs(e, saved)} or named
         for key, entry in named.items():
             in_memory = self.loaded_preset(name) or {}
+            before, ours = copy.deepcopy(entry), holds_settings_of(entry, saved)
             edits = self.take_edits(entry, saved, self.spoolman.fields(), just_saved=True)
-            fids = entry.get("shares_with") or ([int(key)] if key.isdigit() else [])
+            fids = []
+            if ours and edits.extra:
+                fids = recipients(key, entry["meant_for"][saved["filament_id"]], self.spoolman.spools())
+            if not ours or (edits.extra and not fids):
+                if edits.labels:
+                    report.lost.append(f"{name}: " + ", ".join(edits.labels))
+                state[key] = before  # the next sync puts the file right
+                continue
             self.push(fids, name, edits, report)
             entry["built"] = {
                 **entry["built"],
