@@ -91,6 +91,12 @@ class Lock(unittest.TestCase):
             entered = True
         self.assertTrue(entered)
 
+    def test_a_lock_file_that_cannot_be_opened(self):
+        entered = False
+        with mock.patch.object(Path, "open", side_effect=PermissionError("denied")), one_window(self.path, self.fail):
+            entered = True
+        self.assertTrue(entered)
+
     def test_windows(self):
         """msvcrt refuses a byte another process has locked with EACCES."""
         refused = PermissionError(errno.EACCES, "Permission denied")

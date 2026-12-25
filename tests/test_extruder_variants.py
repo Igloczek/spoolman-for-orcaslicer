@@ -324,8 +324,8 @@ class VariantEdits(VariantsBase):
     def test_a_preset_loaded_while_running_is_no_old_memory(self):
         self.set_in_spoolman("0.93")
         self.syncer().sync()
-        self.syncer().loaded([self.edited])
         self.orca.load()
+        self.syncer().loaded([self.edited])
         self.orca.edit(self.edited, FLOW, "0.98")
         self.orca.save(self.edited)
         self.assertEqual(self.in_spoolman(), "0.98")
@@ -1067,6 +1067,32 @@ class VariantEdits(VariantsBase):
                 thread.join(0.3)
                 self.assertTrue(thread.is_alive())
             thread.join()
+
+    def test_a_preset_another_window_changes_before_its_loading_is_noted(self):
+        """The first window has 0.93 or the profile's 0.98 loaded when the second one's sync brings 0.90."""
+        for flow in (None, "0.93"):
+            for at_once in (False, True):
+                with self.subTest(flow=flow, at_once=at_once):
+                    self.tearDown()
+                    self.setUp()
+                    other = OrcaSlicer(self)
+                    self.set_in_spoolman("17", SPEED)
+                    self.set_in_spoolman(flow)
+                    self.orca.sync()
+                    self.orca.load()
+                    self.set_in_spoolman("0.90")
+
+                    def noted():
+                        self.orca.syncer().loaded([self.edited, self.sibling])
+
+                    if at_once:
+                        self.meanwhile(other.sync, noted)
+                    else:
+                        other.sync()
+                        noted()
+                    self.orca.save(self.edited)
+                    self.assertEqual((self.in_spoolman(), self.spoolman.patches), ("0.90", []))
+                    self.assert_file(self.edited, "0.90")
 
     def share_a_preset(self, filament_id):
         """Up to 0.2.4 a new spool took the name another spool's preset still had. OrcaSlicer has spool 4 loaded."""

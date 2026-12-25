@@ -554,11 +554,14 @@ class Syncer:
 
     @alone
     def loaded(self, names: list[str]) -> None:
-        """OrcaSlicer has loaded these presets as their files are."""
+        """OrcaSlicer has loaded these presets. Another window's sync may have changed their files since."""
         state = self.state()
         for entry in state.values():
             if entry.get("name") in names and self.session in entry.get("sessions", {}):
-                entry["sessions"][self.session]["holds"] = {}
+                in_memory, file = self.loaded_preset(entry["name"]) or {}, entry.get("file") or {}
+                entry["sessions"][self.session]["holds"] = {
+                    k: v for k, v in in_memory.items() if k in file and not equal(k, v, file[k])
+                }
         self.save_state(state)
 
     @staticmethod
