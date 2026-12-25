@@ -254,7 +254,9 @@ class Retraction(OrcaEdits):
                             "orca_filament_retraction_length": "0.8",
                         },
                     )
-                    self.assertFalse(self.syncer().sync().changed)
+                    report = self.syncer().sync()
+                    self.assertFalse(report.changed)
+                    self.assertEqual(report.pushed, [])
                     self.assertEqual(canonical(self.profile(self.NAME)["filament_z_hop"]), "nil")
 
     def test_push_keeps_the_other_extra_fields(self):
@@ -331,8 +333,14 @@ class OrcaCloud(Base):
         self.syncer().sync()
         self.assertEqual((read_info(info)["sync_info"], read_info(info)["setting_id"]), ("update", "PCLOUD"))
 
-    def test_presets_are_loaded_even_when_the_state_cannot_be_saved(self):
+    def test_no_preset_is_written_when_the_state_cannot_be_saved(self):
         with mock.patch.object(Syncer, "save_state", side_effect=OSError("disk full")):
+            report = self.syncer().sync()
+        self.assertEqual(report.errors, ["Couldn't save the sync state, so no preset was changed: disk full"])
+        self.assertFalse(report.changed or list(self.files.glob("*.json")))
+
+    def test_presets_are_loaded_even_when_the_state_cannot_be_saved_after_them(self):
+        with mock.patch.object(Syncer, "save_state", side_effect=[None, OSError("disk full")]):
             report = self.syncer().sync()
         self.assertEqual(report.errors, ["Couldn't save the sync state: disk full"])
         self.assertIn(self.NAME, report.created)
@@ -952,16 +960,23 @@ class Encoding(SpoolProfiles):
                 json.loads(path.read_text(encoding="cp1252")), json.loads(path.read_text(encoding="utf-8"))
             )
 
+    def state_without_times(self):
+        state = json.loads(self.state.read_bytes().decode("utf-8"))
+        for entry in state.values():
+            for session in entry["sessions"].values():
+                del session["seen"]
+        return state
+
     def test_files_of_0_2_1_are_still_ours_and_become_utf8(self):
         self.syncer().sync()
-        state = json.loads(self.state.read_text(encoding="utf-8"))
+        state = self.state_without_times()
         self.as_written_by_0_2_1()
         with self.on_windows():
             report = self.syncer().sync()
             self.assertEqual((report.errors, report.created, report.removed), ([], [], []))
             self.assertIn(self.NAME, report.updated)  # OrcaSlicer couldn't read the old file: load it
             self.assertFalse(self.syncer().sync().changed)
-        self.assertEqual(json.loads(self.state.read_bytes().decode("utf-8")), state)
+        self.assertEqual(self.state_without_times(), state)
         for path in self.files.iterdir():
             self.assertEqual(json.loads(path.read_bytes().decode("utf-8"))["name"], path.stem)
         self.assertEqual(self.spoolman.patches, [])  # reading an old file is not an edit

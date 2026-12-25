@@ -2,6 +2,7 @@
 
 import unittest
 
+from spoolman_for_orcaslicer.edits import shared_value
 from spoolman_for_orcaslicer.naming import spool_preset_name
 from spoolman_for_orcaslicer.values import canonical, decode_extra, encode_extra, first_value, same_setting
 
@@ -29,6 +30,22 @@ class Values(unittest.TestCase):
             for value in (["1", "0"], ["1", "1"], ["nil", "1"], ["nil", "nil"], []):
                 with self.subTest(kind=kind, value=value):
                     self.assertIsNone(encode_extra({"field_type": kind, "choices": ["1", "0"]}, value))
+
+    def test_shared_value(self):
+        flow, profile = "filament_flow_ratio", "12,21,40"
+        for saved, base, shared in (
+            (["15", "21", "40"], profile, (True, "15")),
+            (["15", "15", "40"], profile, (True, "15")),
+            (["15", "16", "40"], profile, (False, None)),
+            (["15", "15", "15"], profile, (True, "15")),
+            (["12", "21", "40"], "15", (True, None)),  # the profile's own values again
+            (["nil", "21", "40"], profile, (True, None)),
+            (["15", "20", "40"], ["15", "20", "40"], (False, None)),
+            (["15", "20", "40"], ["15", "20"], (False, None)),  # another number of variants
+            ([], profile, (False, None)),
+        ):
+            with self.subTest(saved=saved, base=base):
+                self.assertEqual(shared_value(flow, saved, base, profile), shared)
 
     def test_a_switch_that_cannot_be_read_is_not_off(self):
         for value in ("nil", "", "maybe", "2", None, ["1", "1", "x"], [["1", "1"]]):

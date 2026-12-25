@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from .catalog import Catalog, SystemFilament
-from .config import PLUGIN_NAME
+from .config import PLUGIN_NAME, SYNCED
 from .log import log
 from .spoolman import SpoolmanError
 from .values import first_value
@@ -38,6 +38,16 @@ def system_catalog() -> Catalog:
     return Catalog(filaments, config_of)
 
 
+def preset_in_memory(name: str) -> dict[str, str] | None:
+    """The synced settings of a filament preset as OrcaSlicer has it loaded, without unsaved changes; None
+    when it isn't loaded. A save writes these values, whatever a sync has put in the file since."""
+    collection = orca.host.preset_bundle().filaments
+    preset = collection.get_selected_preset()
+    if preset is None or preset.name != name:  # find_preset returns the selected one with its unsaved changes
+        preset = collection.find_preset(name)
+    return None if preset is None else {key: preset.config_value(key) for key in SYNCED}
+
+
 def can_drive_orca() -> bool:
     """True when this OrcaSlicer lets plugins run its commands (orca.host.tools: builds after 2.5.3)."""
     return callable(getattr(getattr(getattr(orca, "host", None), "tools", None), "call", None))
@@ -62,11 +72,14 @@ def message(text: str, icon: str = "info") -> None:
         log(f"message failed: {exc}: {text}")
 
 
-def notify(text: str) -> None:
+def notify(text: str) -> bool:
+    """Show a notification; False when OrcaSlicer couldn't."""
     try:
         orca.host.ui.push_notification(orca.host.ui.NotificationLevel.RegularNotificationLevel, text)
     except Exception as exc:
         log(f"notification failed: {exc}: {text}")
+        return False
+    return True
 
 
 def event_name(event: Any) -> str:
