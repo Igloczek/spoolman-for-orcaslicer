@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from .config import GRAM_STEP, ID_PREFIX, SHARE_FIELD
 from .values import decode_extra, is_finite
@@ -84,6 +84,14 @@ def with_id(target: Target) -> str:
     """Its name with the Spoolman id: 'JAYO PLA+ Grey #19 · 1100 g'."""
     tag = "#" + target.filament_id[len(ID_PREFIX) :].lstrip("S")
     return target.name.replace(" · ", f" {tag} · ", 1) if " · " in target.name else f"{target.name} {tag}"
+
+
+def is_name_of(target: Target, name: str) -> bool:
+    """Whether the name is the target's, also with its Spoolman id, which unique_names may add more than once."""
+    own = replace(target)
+    while len(own.name) < len(name):
+        own.name = with_id(own)
+    return own.name == name
 
 
 def unique_names(

@@ -28,7 +28,7 @@ from spoolman_for_orcaslicer.presets import (
 )
 from spoolman_for_orcaslicer.spoolman import Spoolman, SpoolmanError
 from spoolman_for_orcaslicer.sync import Report, Syncer, take_over_storage, upgrade_state
-from spoolman_for_orcaslicer.values import canonical
+from spoolman_for_orcaslicer.values import canonical, same_setting
 
 from .helpers import GCODE, Base, FakeSpoolman, catalog, filament, unreadable
 
@@ -672,7 +672,7 @@ class SpoolProfiles(Base):
             self.assertFalse(self.syncer().sync().changed)
         self.assertEqual(self.presets(), presets)
 
-    def test_spools_that_already_share_a_preset_get_one_each(self):
+    def shared_by_two_spools(self):
         """What 0.2.4 left behind: both state entries have one name, and the file is the newer spool's."""
         self.syncer().sync()
         name = "JAYO PLA+ Black · 550 g"
@@ -687,11 +687,34 @@ class SpoolProfiles(Base):
         state["spool:21"] = entry
         self.state.write_text(json.dumps(state), encoding="utf-8")
         (self.files / f"{name}.json").write_text(json.dumps(file), encoding="utf-8")
+        return name
+
+    def test_spools_that_already_share_a_preset_get_one_each(self):
+        self.shared_by_two_spools()
         self.syncer().sync()
         presets = self.presets()
         self.assertEqual(sorted(presets.values()), ["SPOOLMAN_S18", "SPOOLMAN_S21", "SPOOLMAN_S4", "SPOOLMAN_S7"])
         self.assertFalse(self.syncer().sync().changed)
         self.assertEqual(self.presets(), presets)
+
+    def test_a_shared_preset_that_cannot_be_read_now_waits_for_the_next_sync(self):
+        """Whose it is, only the file says. The other presets are synced."""
+        for live in (False, True):
+            with self.subTest(live=live):
+                self.tearDown()
+                self.setUp()
+                name = self.shared_by_two_spools()
+                before = self.presets()
+                self.spoolman.data[1]["filament"]["extra"]["orca_filament_flow_ratio"] = '"0.91"'
+                with unreadable(f"{name}.json"):
+                    report = self.syncer().sync(live=live)
+                self.assertTrue(report.errors)
+                self.assertEqual(self.presets(), before)
+                red = self.profile("JAYO PLA+ Red · 400 g")
+                self.assertTrue(same_setting(red["filament_flow_ratio"], "0.91"))
+                self.assertFalse(self.syncer().sync().errors)
+                self.assertEqual(self.presets()[name], "SPOOLMAN_S21")
+                self.assertEqual(len(self.presets()), 4)
 
     def add_black(self, sid, grams, fid=4, name="Black"):
         black = {**copy.deepcopy(self.spoolman.data[0]), "id": sid, "remaining_weight": grams}
@@ -911,6 +934,26 @@ class SpoolProfiles(Base):
         black["filament"]["extra"] = {}
         self.assertFalse(sync().created)
         self.assertEqual(self.presets(), kept)
+
+    def test_a_preset_with_its_id_twice_in_its_name_joins_a_shared_profile(self):
+        def sync():
+            syncer = self.syncer()
+            syncer.per_spool = False
+            return syncer.sync()
+
+        self.spoolman.data = self.spoolman.data[:1]
+        self.spoolman.data[0]["filament"]["extra"] = {}
+        black = self.add_black(21, 550.0, fid=9)
+        self.add_black(22, 550.0, fid=5, name="Black #9")
+        sync()
+        kept, name = self.presets(), "JAYO Black #9 #9"
+        self.assertEqual(kept[name], "SPOOLMAN_9")
+        mine = {**self.profile(name), "filament_start_gcode": ["MINE"]}
+        (self.files / f"{name}.json").write_text(json.dumps(mine), encoding="utf-8")
+        black["filament"]["extra"] = {"orca_profile": '"JAYO Black"'}
+        sync()
+        self.assertEqual(self.presets(), kept)
+        self.assertEqual(self.profile(name)["filament_start_gcode"], ["MINE"])
 
     def test_a_new_filament_does_not_take_the_outdated_name_of_another(self):
         """One preset per filament: filament 4 was renamed in Spoolman, and a new one has its old name."""

@@ -13,7 +13,7 @@ from .config import EXTRA_PREFIX, SYNCED
 from .edits import Edits, before_writing, equal, in_old_memory, opened, remember, take_edits, with_own_values
 from .files import read_json, read_own_json, write_json
 from .log import log
-from .naming import Target, in_common, recipients, targets_for, unique_names, with_id
+from .naming import Target, in_common, is_name_of, recipients, targets_for, unique_names
 from .presets import (
     adopt_stray_presets,
     build_preset,
@@ -211,8 +211,11 @@ class Syncer:
         for keys in claims.values():
             theirs = keys
             if len(keys) > 1:
-                files = {k: read_preset(preset_path(self.folder, state[k]["name"])) for k in keys}
-                theirs = [k for k in keys if files[k] and belongs(state[k], files[k])] or keys[:1]
+                try:
+                    files = {k: read_preset(preset_path(self.folder, state[k]["name"])) for k in keys}
+                    theirs = [k for k in keys if files[k] and belongs(state[k], files[k])] or keys[:1]
+                except OSError as exc:  # locked for now: they keep the name until a sync can tell whose it is
+                    log(f"can't read {state[keys[0]]['name']}.json: {exc}")
             own.update({k: state[k]["name"] for k in theirs})
         staying = {t.key for t in targets} - set(strangers)
         going = {e["name"] for k, e in state.items() if k not in staying and e.get("name") and not e.get("removed")}
@@ -317,8 +320,7 @@ class Syncer:
             if there and not there.get("removed"):
                 continue
             for key in [k for k in state if k not in keys]:
-                named = state[key].get("name") in (target.name, with_id(target))
-                if named and preset_id(state[key]) == target.filament_id:
+                if preset_id(state[key]) == target.filament_id and is_name_of(target, state[key].get("name", "")):
                     state[target.key] = {**state.pop(key), "shares_with": target.shares_with}
                     if there and "name" in there:  # OrcaSlicer may write that one back: the sync still removes it
                         state[f"removed:{there['name']}"] = there
