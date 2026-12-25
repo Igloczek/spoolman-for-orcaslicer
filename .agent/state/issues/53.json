@@ -14,7 +14,8 @@
     {
       "id": "original",
       "summary": "With two OrcaSlicer windows open, one window can write back an older copy of the sync state and drop what the other has just recorded.",
-      "status": "open"
+      "status": "open",
+      "commit": "68ee5cafaf64883a693d66e1099f9cf7137564ba"
     }
   ],
   "positions": [],
@@ -31,6 +32,11 @@
       "at": "2026-12-25T00:55:25Z",
       "by": "Chief of staff",
       "action": "our own issue (Found by agents reading the code in the review of #42 (https://github.com/Igloczek/spoolman-for-orcaslicer/pull/42); not reproduced yet, 0.2.4 has the same pattern; no user reported it.)"
+    },
+    {
+      "at": "2026-12-25T21:39:56Z",
+      "by": "Chief of staff",
+      "action": "item commit original"
     }
   ],
   "own": {
