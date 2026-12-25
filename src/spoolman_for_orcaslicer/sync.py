@@ -62,7 +62,7 @@ class Report:
                 ("Removed", self.removed),
                 ("Saved to Spoolman", self.pushed),
                 (KEPT_NOTE, self.kept),
-                ("Replaced by a later preset's value for the same filament", self.overruled),
+                ("Replaced by another preset's value for the same filament", self.overruled),
                 ("New Spoolman fields", self.fields_added),
                 ("Errors", self.errors),
             )
@@ -284,9 +284,10 @@ class Syncer:
         """OrcaSlicer has started: note what it loaded, before a save or a sync."""
         state = self.state()
         for entry in state.values():
-            in_memory = self.in_memory(entry.get("name", ""))
+            name = entry.get("name", "")
+            in_memory = self.in_memory(name)
             if in_memory:
-                opened(entry, in_memory, self.session)
+                opened(entry, in_memory, read_preset(preset_path(self.folder, name)) or {}, self.session)
         if state:
             self.save_state(state)
 

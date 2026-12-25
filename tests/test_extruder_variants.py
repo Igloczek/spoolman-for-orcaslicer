@@ -6,6 +6,7 @@ was changed: every other setting comes back as it was, but as a list.
 
 import copy
 import json
+import os
 import random
 import time
 from unittest import mock
@@ -20,7 +21,7 @@ from .real_spoolman import FIXTURES
 
 ORCA = json.loads((FIXTURES / "orcaslicer-2.5.4-preset.json").read_text(encoding="utf-8"))
 SIX = 6
-SEEDS = range(40)
+SEEDS = range(*map(int, os.environ.get("SEEDS", "0-40").split("-")))
 SWITCHES = ("enable_pressure_advance", "filament_wipe", "filament_retract_when_changing_layer")
 
 
@@ -157,10 +158,14 @@ class OrcaSlicer:
         self.restart()
 
     def restart(self):
+        self.start()
+        self.syncer().opened()
+
+    def start(self):
+        """Started, but the plugin only looks at the presets 5 seconds later."""
         OrcaSlicer.started += 1
         self.session = f"run {OrcaSlicer.started}"
         self.load()
-        self.syncer().opened()
 
     def syncer(self):
         syncer = self.test.syncer()
@@ -546,6 +551,52 @@ class VariantEdits(VariantsBase):
         self.orca.save(self.edited)
         self.assertEqual(self.in_spoolman(), "0.96")
 
+    def window_that_missed_a_sync(self):
+        """A second window that loaded 0.97 just before the first one's sync brought 0.93."""
+        self.set_in_spoolman("0.97")
+        self.orca.sync()
+        with mock.patch.object(Syncer, "opened"):  # the plugin looks 5 seconds after the start
+            second = OrcaSlicer(self)
+        self.set_in_spoolman("0.93")
+        self.orca.sync()
+        return second
+
+    def test_a_sync_from_a_window_the_state_does_not_know_sends_nothing(self):
+        second = self.window_that_missed_a_sync()
+        second.save(self.edited, notify=False)
+        report = second.sync()
+        self.assertEqual((report.kept, self.spoolman.patches), ([f"{self.edited}: Flow ratio"], []))
+        self.assert_file(self.sibling, "0.93")
+
+    def test_a_sync_before_the_plugin_looked_at_a_window(self):
+        second = self.window_that_missed_a_sync()
+        second.syncer().opened()
+        for _ in range(2):
+            second.save(self.edited)
+            self.assertEqual((self.in_spoolman(), self.spoolman.patches), ("0.93", []))
+            self.assert_file(self.edited, "0.93")
+
+    def test_an_edit_that_means_something_else_in_another_window_stays(self):
+        """The first window's sync finds the second one's save before the second one's plugin does."""
+        self.set_in_spoolman("0.93")
+        self.orca.sync()
+        second = OrcaSlicer(self)
+        second.edit(self.edited, FLOW, "0.98", 0)
+        second.save(self.edited, notify=False)
+        report = self.orca.sync()
+        self.assertEqual((report.kept, self.spoolman.patches), ([f"{self.edited}: Flow ratio"], []))
+        self.assert_file(self.edited, ["0.98", *["0.93"] * 5])
+
+    def test_an_edit_lost_when_closing_is_sent_despite_older_windows(self):
+        self.set_in_spoolman("0.93")
+        self.orca.sync()
+        second = OrcaSlicer(self)
+        second.edit(self.edited, FLOW, "0.95", 0)
+        second.save(self.edited, notify=False)
+        second.restart()
+        second.sync()
+        self.assertEqual(self.in_spoolman(), "0.95")
+
     def test_a_preset_name_taken_over_by_another_spool(self):
         self.spoolman.data[1]["archived"] = True
         self.spoolman.data.append({**json.loads(json.dumps(self.spoolman.data[1])), "id": 9, "archived": False})
@@ -622,7 +673,7 @@ class VariantEdits(VariantsBase):
             + ["late"] * 2
             + ["sync"] * 3
             + ["spoolman"] * 2
-            + ["restart", "close", "archive", "printer"]
+            + ["restart", "close", "unseen", "archive", "printer"]
         )
         for seed in SEEDS:
             self.tearDown()
@@ -659,6 +710,13 @@ class VariantEdits(VariantsBase):
                 elif step == "close":
                     orca.save(name, notify=False)
                     orca.restart()
+                elif step == "unseen":  # a sync before the plugin has looked at the window
+                    orca.start()
+                    rng.choice(windows).sync()
+                    if name in orca.memory and rng.random() < 0.5:
+                        orca.save(name, notify=False)
+                        rng.choice([orca.sync, lambda orca=orca, name=name: orca.syncer().push_saved(name)])()
+                    orca.syncer().opened()
                 elif step == "archive":
                     self.spoolman.data[1]["archived"] = not self.spoolman.data[1]["archived"]
                     orca.sync()

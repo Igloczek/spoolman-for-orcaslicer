@@ -60,11 +60,14 @@ def shared_value(key: str, saved: Any, base: Any, profile: Any) -> tuple[bool, A
     return True, None if value in UNSET else raw
 
 
-def opened(entry: dict, in_memory: dict, session: str) -> None:
-    """OrcaSlicer has started and loaded this preset. A value older than the file's isn't the user's edit."""
+def opened(entry: dict, in_memory: dict, saved: dict, session: str) -> None:
+    """OrcaSlicer has started and loaded this preset. A value older than the file's isn't the user's edit:
+    one another OrcaSlicer still has, or one a sync has replaced in the file (`saved`) since it was loaded."""
     file = entry.get("file") or {}
     differing = {k: v for k, v in in_memory.items() if k in file and not equal(k, v, file[k])}
-    holds = {k: v for k, v in differing.items() if in_old_memory(entry, k, v)}
+    holds = {
+        k: v for k, v in differing.items() if in_old_memory(entry, k, v) or (k in saved and equal(k, saved[k], file[k]))
+    }
     entry.setdefault("sessions", {}).setdefault(session, {"seen": time.time(), "holds": holds})
 
 
@@ -113,12 +116,13 @@ def take_edits(
             # OrcaSlicer wrote it from old memory, and what Spoolman held then, is not known.
             keep_unsent(key, now)
             continue
-        elif just_saved and session not in sessions:  # a window that opened or lost sight of it unnoticed
+        elif session not in sessions:  # a window that opened or lost sight of it unnoticed
             keep_unsent(key, now)
             continue
         else:
             in_use = key in own and equal(key, own[key]["list"], file[key])
             base = own[key]["base"] if in_use else holds.get(key, file[key])
+            writers = [] if in_use or just_saved else [s["holds"].get(key, file[key]) for s in sessions.values()]
             for name, other in sessions.items():
                 if name == session and just_saved:
                     other["holds"].pop(key, None)
@@ -127,6 +131,9 @@ def take_edits(
             file[key] = now
         own.pop(key, None)
         shared, value = shared_value(key, now, base, profile.get(key))
+        for other_base in writers:  # another window may have written it, and its edit means another value
+            other_shared, other_value = shared_value(key, now, other_base, profile.get(key))
+            shared = shared and not (other_shared and other_value != value)
         encoded = encode_extra(definition, value) if shared and value is not None else None
         if not shared or (value is not None and encoded is None):
             own[key] = {"list": now, "base": base, "local": True}
