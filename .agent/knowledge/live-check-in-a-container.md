@@ -10,3 +10,16 @@ Done on 2026-12-23 with v2.5.4 for #34. It needs no real printer, Spoolman or Or
 - **Log:** the plugin's `print` lines are in OrcaSlicer's stdout, not in `<dir>/log`.
 - **OrcaSlicer 2.6 (live renames):** the same container runs the nightly's Ubuntu 24.04 AppImage; done on 2026-12-25 with 2.6.0-dev build db9ef468 for #55 and #53. At the first start allow the plugin to call OrcaSlicer's tools. New presets load at the second start. Only **Sync Spoolman** from the speed dial (Space on the plate) renames live; it asks once whether to run. To see which preset a filament slot holds, open its list.
 - **Two windows:** start a second OrcaSlicer with the same `--datadir` in the same session. `docker pause` on Spoolman keeps the first sync, and so its lock, going for up to 10 seconds. `/proc/locks` and `/proc/<pid>/fd` show who holds `state.lock` and who waits.
+- **Window position:** without a stored one, OrcaSlicer can open partly off the screen, and scripted clicks miss. Once it is up, run `xdotool windowmove <id> 0 0 windowsize <id> 1600 1000`. For a project to save or open, pass a file after `--datadir <dir>`.
+
+## On macOS over ssh
+
+Done on 2026-12-25 with 2.5.3 and 2.6.0-dev for #53 and #55, next to an OrcaSlicer in use, which it left alone.
+
+- **Start:** `launchctl bootstrap gui/<uid>` with a plist that runs `sandbox-exec -f <profile> …/OrcaSlicer --datadir <dir>`. Set `HOME` and `CFFIXED_USER_HOME` to a scratch folder.
+- **Sandbox profile:** deny outbound network, then allow `localhost:<port>` for each port needed. Allowing `localhost:*` and denying one port afterwards blocked all of localhost. Also deny the Keychain services and the real OrcaSlicer folder. Test the profile before the first start.
+- **2.6:** add `--mcp --mcp-port <port>`; the token is in `<datadir>/mcp/token`. `action_run`, `preset_save`, `filament_list`, `dialog_answer` and `widget_list {include_web: true}` cover syncs, saves, slots, messages and the Spoolman tab.
+- **2.5.3** has no MCP server: use a helper plugin with full access that posts `NSEvent` clicks, and `orca.host.preset.filament.begin_update()` for edits. Give all values of a setting that has one per nozzle type.
+- **Two processes** can share one `--datadir`; give each its own MCP port.
+- **A save during a sync:** delay Spoolman's PATCH by less than the plugin's 10-second timeout while another preset's edit is waiting. A proxy in front of Spoolman must pass `Host` through, or Spoolman refuses writes from its own page with 403.
+- **A live load that takes seconds** needs about 120 spools. Keep test temperatures within OrcaSlicer's limits, or its safety question stops the save.
