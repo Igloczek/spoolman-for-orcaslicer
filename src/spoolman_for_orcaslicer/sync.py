@@ -85,6 +85,17 @@ class Report:
         return "\n\n".join(sections)
 
 
+def preset_id(entry: dict) -> str | None:
+    """The filament id of the preset an entry of the state is about."""
+    return (entry.get("built") or entry.get("writing") or {}).get("filament_id")
+
+
+def belongs(entry: dict, saved: dict) -> bool:
+    """Whether a preset file is this entry's own, before or after a sync that broke off: a name can pass to
+    another spool."""
+    return saved.get("filament_id") in [(entry.get(k) or {}).get("filament_id") for k in ("built", "writing")]
+
+
 class Syncer:
     """Spoolman <-> preset files. Knows nothing of OrcaSlicer itself, so it is tested on its own.
 
@@ -130,9 +141,11 @@ class Syncer:
                 if file.get("filament_id") == entry["writing"]["filament_id"]:
                     entry["built"] = entry.pop("writing")
             new = entry.get("renaming")
-            if new and preset_path(self.folder, new).exists() and not preset_path(self.folder, entry["name"]).exists():
-                entry["name"] = new
-                del entry["renaming"]
+            if new and preset_path(self.folder, new).exists():
+                old = read_preset(preset_path(self.folder, entry["name"]))  # maybe another spool's by now
+                if old is None or not belongs(entry, old):
+                    entry["name"] = new
+                    del entry["renaming"]
         return state
 
     def save_state(self, state: dict) -> None:
@@ -175,6 +188,12 @@ class Syncer:
         self.folder.mkdir(parents=True, exist_ok=True)
         replaced = adopt_stray_presets(self.folder)
         targets = targets_for(spools, self.per_spool, self.catalog.names())
+        # A filament that joins or leaves a shared profile gets another key, and may keep its preset.
+        keys = {t.key for t in targets}
+        for target in targets:
+            for key in [k for k, e in state.items() if k not in keys and target.key not in state]:
+                if state[key].get("name") == target.name and preset_id(state[key]) == target.filament_id:
+                    state[target.key] = {**state.pop(key), "shares_with": target.shares_with}
         # Before the files are read: what is saved after this is an edit the next sync finds.
         memory = {t.key: self.loaded_preset(state.get(t.key, {}).get("name") or t.name) for t in targets}
 
@@ -194,6 +213,8 @@ class Syncer:
             if not is_ours(path):
                 continue
             saved = read_preset(path)
+            if saved and "writing" in known and not belongs(known, saved):
+                continue
             edited = edits_in(saved, known.get("built"))
             if "writing" in known:  # the sync that wrote it broke off: only what differs from that too
                 edited = [k for k in edits_in(saved, known["writing"]) if k in edited]
@@ -215,13 +236,7 @@ class Syncer:
         # Nothing is written before the state knows of it: a sync that breaks off would otherwise take its
         # own presets for edits. `unwritten` is that state, and `writes` what follows.
         new_state: dict[str, dict] = {}
-        # An entry whose preset passes to another key (a filament joins or leaves a shared profile) is dropped.
-        passed_on = {(t.name, t.filament_id): t.key for t in targets}
-        unwritten = {
-            k: e
-            for k, e in state.items()
-            if passed_on.get((e.get("name"), (e.get("built") or {}).get("filament_id")), k) == k
-        }
+        unwritten = dict(state)
         writes: list[tuple] = []
         for target in targets:
             known = state.get(target.key, {})
@@ -267,6 +282,10 @@ class Syncer:
                 continue
 
             remember(entry, preset, self.session, memory[target.key])
+            # The preset this one replaces, under another name, goes: its edits don't count any more.
+            for key, replaced_entry in state.items():
+                if key not in keys and "name" in replaced_entry and preset_id(replaced_entry) == target.filament_id:
+                    unwritten[key] = {"name": replaced_entry["name"], "removed": True}
             unwritten[target.key] = {
                 **before_writing(entry, preset, saved),
                 "name": old_name if rename else name,
@@ -379,12 +398,8 @@ class Syncer:
         saved = read_preset(path)
         if not saved or not is_ours(path):
             return report
-        if len(named) > 1:  # a sync that gives the name to another spool broke off: whose file is it?
-            named = {
-                k: e
-                for k, e in named.items()
-                if saved["filament_id"] in [e.get(b, {}).get("filament_id") for b in ("built", "writing")]
-            }
+        # A sync that gives the name to another spool broke off: whose file is it?
+        named = {k: e for k, e in named.items() if belongs(e, saved) or (len(named) == 1 and "writing" not in e)}
         for key, entry in named.items():
             in_memory = self.loaded_preset(name) or {}
             edits = self.take_edits(entry, saved, self.spoolman.fields(), just_saved=True)

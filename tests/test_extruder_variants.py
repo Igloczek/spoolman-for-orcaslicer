@@ -950,31 +950,123 @@ class VariantEdits(VariantsBase):
                 if write == 2:
                     self.assertEqual(self.profile(self.edited)[FLOW], ["0.95", *["0.98"] * 5])
 
+    @contextlib.contextmanager
+    def shared_profile(self, label):
+        """One preset per filament, and filaments 1 and 7 share a profile. Yields the two and a way to part them."""
+        make = self.syncer
+        self.syncer = lambda: vars(syncer := make()).update(per_spool=False) or syncer
+        one, other = (spool["filament"] for spool in self.spoolman.data)
+        other.update(id=7, name="PLA Matte Red")
+        for shared in (one, other):
+            shared["extra"]["orca_profile"] = json.dumps(label)
+        self.orca.sync()
+        self.orca.restart()
+
+        def part():
+            for shared in (one, other):
+                shared["extra"].pop("orca_profile")
+
+        try:
+            yield one, other, part
+        finally:
+            del self.syncer
+
+    WHITE = "SUNLU PLA Matte White"  # the name filament 1 has without a shared profile
+
     def test_a_filament_that_left_the_shared_profile_in_a_stopped_sync(self):
-        """The state has the group and the filament that keeps its preset name and id."""
-        name = "SUNLU PLA Matte White"
+        """Its preset keeps its name and id."""
         for write in (1, 2):
             with self.subTest(write=write):
                 self.tearDown()
                 self.setUp()
-                make = self.syncer
-                self.syncer = lambda make=make: vars(syncer := make()).update(per_spool=False) or syncer
-                one, other = (spool["filament"] for spool in self.spoolman.data)
-                other.update(id=7, name="PLA Matte Red")
-                for shared in (one, other):
-                    shared["extra"]["orca_profile"] = json.dumps(name)
-                self.orca.sync()
-                self.orca.restart()
-                for shared in (one, other):
-                    del shared["extra"]["orca_profile"]
-                self.stop_sync(self.orca, write)
-                self.orca.restart()
-                self.orca.edit(name, FLOW, "0.95", 0)
-                self.orca.save(name)
-                self.assertEqual([fid for fid, _ in self.spoolman.patches], [1])
-                self.orca.sync()
-                self.assertEqual((one["extra"], other["extra"]), ({"orca_" + FLOW: "0.95"}, {}))
-                del self.syncer
+                with self.shared_profile(self.WHITE) as (one, other, part):
+                    part()
+                    self.stop_sync(self.orca, write)
+                    self.orca.restart()
+                    self.orca.edit(self.WHITE, FLOW, "0.95", 0)
+                    self.orca.save(self.WHITE)
+                    self.assertEqual([fid for fid, _ in self.spoolman.patches], [1])
+                    self.orca.sync()
+                    self.assertEqual((one["extra"], other["extra"]), ({"orca_" + FLOW: "0.95"}, {}))
+
+    def test_a_shared_profile_everyone_left_in_a_stopped_sync(self):
+        """Its preset goes: a save of it reaches neither filament."""
+        with self.shared_profile("Shared") as (_, _, part):
+            part()
+            self.stop_sync(self.orca, 1)
+            self.orca.restart()
+            self.orca.edit("Shared", FLOW, "0.95", 0)
+            self.orca.save("Shared")
+            self.orca.sync()
+            self.assertEqual(self.spoolman.patches, [])
+            self.assertEqual(sorted(p.stem for p in self.files.glob("*.json")), ["SUNLU PLA Matte Red", self.WHITE])
+
+    def test_a_shared_profile_led_by_another_filament_after_a_stopped_sync(self):
+        """Its preset has the new filament's id already, the last finished sync the old one's."""
+        for write, stopped_with in ((1, "SPOOLMAN_1"), (2, "SPOOLMAN_7")):
+            with self.subTest(write=write):
+                self.tearDown()
+                self.setUp()
+                with self.shared_profile("Shared"):
+                    self.spoolman.data[0]["archived"] = True
+                    self.stop_sync(self.orca, write)
+                    self.assertEqual(self.profile("Shared")["filament_id"], stopped_with)
+                    self.orca.restart()
+                    self.orca.edit("Shared", FLOW, "0.95", 0)
+                    self.orca.save("Shared")
+                    self.assertEqual([fid for fid, _ in self.spoolman.patches], [7])
+
+    def test_a_waiting_list_survives_leaving_a_shared_profile(self):
+        with self.shared_profile(self.WHITE) as (_, _, part):
+            self.orca.edit(self.WHITE, FLOW, "0.95", 0)
+            self.orca.edit(self.WHITE, FLOW, "0.96", 1)
+            self.orca.save(self.WHITE)
+            tuned = self.profile(self.WHITE)[FLOW]
+            self.profile_values[FLOW] = "0.98"
+            self.orca.sync()
+            self.assertEqual(self.profile(self.WHITE)[FLOW], "0.98")
+            part()
+            self.orca.sync()
+            self.profile_values[FLOW] = ",".join(["0.98"] * SIX)
+            self.orca.sync()
+            self.assertEqual(self.profile(self.WHITE)[FLOW], tuned)
+
+    def test_a_filament_without_a_profile_keeps_its_preset_when_it_leaves_a_shared_one(self):
+        for stopped in (False, True):
+            with self.subTest(stopped=stopped):
+                self.tearDown()
+                self.setUp()
+                with self.shared_profile(self.WHITE) as (one, _, part):
+                    part()
+                    one["material"] = "Unknown"
+                    if stopped:
+                        self.stop_sync(self.orca, 1)
+                    else:
+                        self.assertIn("No OrcaSlicer system profile", self.orca.sync().errors[0])
+                    self.orca.edit(self.WHITE, FLOW, "0.95", 0)
+                    self.orca.save(self.WHITE)
+                    self.assertEqual([fid for fid, _ in self.spoolman.patches], [1])
+
+    def test_a_reused_name_after_a_stopped_rename(self):
+        """The old name already holds another spool's preset: that one's edits aren't the renamed spool's."""
+
+        def rename_live(old, new):
+            (self.files / f"{old}.json").unlink()
+            return True
+
+        renamed = self.spoolman.data[1]
+        other = json.loads(json.dumps({**renamed, "id": 9}))
+        other["filament"]["id"] = 7
+        renamed["remaining_weight"] = 250.0
+        self.spoolman.data.append(other)
+        self.stop_sync(self.orca, 3, rename_live=rename_live, live=True)
+        self.assertEqual(self.profile(self.edited)["filament_id"], "SPOOLMAN_S9")
+        self.orca.restart()
+        self.orca.edit(self.edited, FLOW, "0.95", 0)
+        self.orca.save(self.edited, notify=False)
+        self.orca.sync()
+        self.assertEqual([fid for fid, _ in self.spoolman.patches], [7])
+        self.assertEqual(self.profile("SUNLU PLA Matte White · 250 g")["filament_id"], "SPOOLMAN_S4")
 
     def test_an_edit_missed_after_a_stopped_first_sync(self):
         """The new preset's file is there, the state after it isn't."""
