@@ -232,6 +232,22 @@ class Retraction(OrcaEdits):
         self.syncer().sync()
         self.assertEqual(canonical(self.profile(self.NAME)["filament_z_hop"]), "nil")
 
+    def test_a_change_made_in_spoolman_during_a_write_stays(self):
+        self.syncer().sync()
+        self.spoolman.merges = True
+        extra, request = self.spoolman.data[0]["filament"]["extra"], self.spoolman.request
+        extra["orca_filament_cost"] = "5"
+
+        def slow(method, path, body=None):
+            if method == "PATCH":
+                extra["orca_filament_cost"] = "7"
+            return request(method, path, body)
+
+        self.spoolman.request = slow
+        self.spoolman.set_filament_extra(1, {"orca_filament_flow_ratio": "0.91"})
+        now = self.spoolman.data[0]["filament"]["extra"]
+        self.assertEqual((now["orca_filament_cost"], now["orca_filament_flow_ratio"]), ("7", "0.91"))
+
     def test_clearing_sticks_whether_spoolman_replaces_or_merges_extra(self):
         for merges in (False, True):
             for way in ("push_saved", "sync"):

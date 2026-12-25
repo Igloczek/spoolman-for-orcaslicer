@@ -98,6 +98,8 @@ class FakeSpoolman(Spoolman):
     def request(self, method, path, body=None):
         if method == "GET" and path.startswith("/api/v1/spool"):
             return copy.deepcopy([s for s in self.data if not s["archived"]])
+        if method == "GET" and path == "/api/v1/info":
+            return {"version": "0.26.0" if self.merges else "0.25.1"}
         if method == "GET" and path == "/api/v1/field/filament":
             return list(copy.deepcopy(self.field_defs).values())
         if method == "POST" and path.startswith("/api/v1/field/filament/"):

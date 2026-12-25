@@ -1,5 +1,7 @@
 """Booking prints to spools: the active spool in G-code and the slicer's estimate."""
 
+import contextlib
+import itertools
 import tempfile
 import unittest
 from pathlib import Path
@@ -26,6 +28,7 @@ from spoolman_for_orcaslicer.gcode import (
     split_list,
     spools_by_tool,
 )
+from spoolman_for_orcaslicer.lock import one_window
 from spoolman_for_orcaslicer.spoolman import SpoolmanError
 
 from .helpers import GCODE, FakeSpoolman, filament, spool, unreadable
@@ -152,6 +155,17 @@ class EstimateBooking(unittest.TestCase):
     def book(self, lines, ids, now=1000.0):
         return book_estimate(lines, self.spoolman, ids, [], self.ledger, now=now)
 
+    def while_booking(self, step, other_window):
+        """`other_window` runs just before the first `step` of the next booking."""
+        original = getattr(self.spoolman, step)
+
+        def then(*args):
+            setattr(self.spoolman, step, original)
+            other_window()
+            return original(*args)
+
+        setattr(self.spoolman, step, then)
+
     def test_grams_per_slot(self):
         self.assertEqual(grams_by_tool(self.FOOTER, 2), {0: 1.23, 1: 0.40})
         self.assertEqual(grams_by_tool(["; filament used [g] = 1.23\n"], 1), {0: 1.23})
@@ -184,6 +198,58 @@ class EstimateBooking(unittest.TestCase):
         # Exported to a file, then sent to the printer: the same G-code isn't booked again.
         self.assertEqual(self.book(["G1 X1\n", *self.FOOTER], ["SPOOLMAN_S16", "SPOOLMAN_7"], now=2000.0), [])
         self.assertEqual(len(self.spoolman.uses), 2)
+
+    def test_two_windows_booking_at_once_book_each_print_once(self):
+        ids = ["SPOOLMAN_S16", "SPOOLMAN_S17"]
+        first, second = (["G1 X1\n", *self.FOOTER], ["G1 X2\n", *self.FOOTER])
+        for step in ("spools", "use"):
+            for other in (second, first):
+                with self.subTest(step=step, same=other is first):
+                    self.ledger.unlink(missing_ok=True)
+                    self.spoolman.uses = []
+                    # In the middle of a request the other window can't tell it from one that never got an answer.
+                    unsure = (step, other) == ("use", first)
+
+                    def book_other(other=other, unsure=unsure):
+                        with self.assertRaises(BookedInPartError) if unsure else contextlib.nullcontext():
+                            self.book(other, ids)
+
+                    self.while_booking(step, book_other)
+                    self.book(first, ids)
+                    prints = 1 if other is first else 2
+                    self.assertEqual(sorted(self.spoolman.uses), sorted([(16, 1.23), (17, 0.4)] * prints))
+                    self.assertEqual(self.book(first, ids) + self.book(other, ids), [])
+
+    def test_a_refused_spool_another_window_marked_as_done_has_to_be_booked_by_hand(self):
+        use = self.spoolman.use
+
+        def refused(*_):
+            self.spoolman.use = use
+            with self.assertRaises(BookedInPartError):
+                self.book(self.FOOTER, ["SPOOLMAN_S16", "SPOOLMAN_S17"])
+            raise SpoolmanError("HTTP 404", refused=True)
+
+        self.spoolman.use = refused
+        with self.assertRaises(BookedInPartError) as caught:
+            self.book(self.FOOTER, ["SPOOLMAN_S16", "SPOOLMAN_S17"])
+        self.assertIn("Book 1.2 g to spool 16 in Spoolman yourself", str(caught.exception))
+        self.assertEqual(self.spoolman.uses, [(17, 0.4)])
+
+    def test_a_save_that_failed_is_made_up_for_by_the_next_one(self):
+        with self.ledger_fails_at(2):
+            self.booking_fails(17, SpoolmanError("HTTP 404", refused=True))
+        self.assertEqual(self.book(self.FOOTER, ["SPOOLMAN_S16", "SPOOLMAN_S17"]), [(1, 17, 0.40)])
+        self.assertEqual(self.spoolman.uses, [(16, 1.23), (17, 0.4)])
+
+    def test_an_export_does_not_wait_for_a_window_that_hangs(self):
+        with (
+            one_window(self.ledger.with_name("booked.lock"), self.fail),
+            mock.patch("time.sleep") as sleep,
+            mock.patch("time.monotonic", side_effect=itertools.count(0, 0.2).__next__),
+        ):
+            self.assertEqual(len(self.book(self.FOOTER, ["SPOOLMAN_S16", "SPOOLMAN_S17"])), 2)
+        self.assertLessEqual(sleep.call_count, 3)  # all of it before the first request
+        self.assertEqual(self.book(self.FOOTER, ["SPOOLMAN_S16", "SPOOLMAN_S17"]), [])
 
     def test_same_gcode_after_a_week_is_a_new_print(self):
         self.book(self.FOOTER, ["SPOOLMAN_S16", "SPOOLMAN_7"])

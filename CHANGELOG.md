@@ -12,6 +12,7 @@ Flow ratio, pressure advance, nozzle temperature and retraction edited in OrcaSl
 - **Edits you made before updating stay in their preset.** The first sync names them. To share one, enter the value in Spoolman, or change it once more in OrcaSlicer.
 - **After you change the Spoolman address to another server, its presets are new ones,** also where spool numbers match. Restart OrcaSlicer before you edit them, and pick your filament slots again.
 - **Going back to 0.2.4?** If you tuned nozzle types separately and switched to a printer with another number of them, that tuning is lost unless you select the first printer again and sync before you go back. This works for one printer: if you tuned several that differ in their number of nozzle types, note the values of the others first.
+- **After you open an older project, check the marked changes before you save the preset.** Saving sends the project's older values to Spoolman, now also those with one value per nozzle type.
 - **When two spools of a filament are edited before a sync, one value wins** and the sync names the spool whose edit it replaced.
 
 ### Fixed
@@ -23,6 +24,8 @@ Flow ratio, pressure advance, nozzle temperature and retraction edited in OrcaSl
 - **A filament that has just joined a shared Orca: Profile gets the next edit too,** without a sync in between.
 - **A new spool no longer takes over an older spool's preset.** On OrcaSlicer 2.5 a preset keeps its name after a print, and a new spool with that many grams got the same name, so the older spool vanished from the list and prints with it were booked to the new one. With one preset per filament the same happened after renaming a filament in Spoolman. The new spool now gets its Spoolman id in the name: `JAYO PLA+ Black #21 · 550 g`. **If two spools shared a preset, the first sync gives each its own:** restart OrcaSlicer after it and check the filament slots that use one of them.
 - **A filament slot stays with its spool when one spool gets the name another one just gave up** (OrcaSlicer 2.6 nightlies). The slot could switch to the other spool.
+- **Two exports at the same moment in two OrcaSlicer windows are booked once each.** When booking by the slicer's estimate, exporting one of them again could book it a second time.
+- **A change made in Spoolman while the plugin saves another setting stays.** With Spoolman 0.26 and newer, the plugin now sends only what you changed. Up to 0.25 Spoolman takes only the whole set of fields, so a change made within the same moment can still be lost.
 - **Two OrcaSlicer windows no longer overwrite each other's sync state.** When both synced at the same moment, values you had set per nozzle type for another printer could be lost. One window now waits for the other, and tells you when that takes long. On a drive that can't lock files (some network drives), sync in one window at a time.
 - **An edit you save while a sync runs is no longer overwritten.** The sync now checks each preset again right before it writes it, and leaves one you just saved for the next sync. One exception: if two spools shared a preset (see above), don't edit it until the first sync has finished.
 - **An edit is no longer lost when you archive its spool before the next sync.** The sync still sends it, as long as the filament has another active spool; otherwise it names the settings.
