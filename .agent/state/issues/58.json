@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "repo": "Igloczek/spoolman-for-orcaslicer",
+  "issue": 58,
+  "title": "A new spool can get the preset name an older spool still has from when it held more grams; both share one preset and one of them is missing from the filament list.",
+  "kind": "issue",
+  "reporter": "Igloczek",
+  "affectedUsers": [],
+  "owner": null,
+  "resolution": "fix",
+  "problem": "A new spool can get the preset name an older spool still has from when it held more grams; both share one preset and one of them is missing from the filament list.",
+  "acceptance": "A test that fails before the fix: spool 4's preset keeps '300 g' on OrcaSlicer 2.5 while 200 g are left; after spool 9 of the same filament with 300 g is added and synced, each spool has its own preset with its own name.",
+  "items": [
+    {
+      "id": "original",
+      "summary": "A new spool can get the preset name an older spool still has from when it held more grams; both share one preset and one of them is missing from the filament list.",
+      "status": "open"
+    }
+  ],
+  "positions": [],
+  "flags": [],
+  "comments": [],
+  "closed": null,
+  "history": [
+    {
+      "at": "2026-12-25T11:03:39Z",
+      "by": "Chief of staff",
+      "action": "init"
+    }
+  ]
+}
