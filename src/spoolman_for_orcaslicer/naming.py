@@ -99,7 +99,7 @@ def unique_names(
     can pass to a new preset, but not to a renamed one: OrcaSlicer moves the filament slots with a rename."""
     own = own or {}
     wanted = [target.name.lower() for target in targets]
-    holders = {name.lower(): "" for name in taken} | {name.lower(): key for key, name in own.items()}
+    holders = {name.lower(): key for key, name in own.items()} | {name.lower(): "" for name in taken}
     for target in targets:
         if wanted.count(target.name.lower()) > 1:
             target.name = with_id(target)

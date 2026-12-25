@@ -971,8 +971,10 @@ class VariantEdits(VariantsBase):
                 self.orca.edit(self.edited, FLOW, "0.95")
                 report = self.orca.save(self.edited)
                 sent = [spool["filament"]["extra"].get("orca_" + FLOW) for spool in self.spoolman.data[1:]]
-                self.assertEqual(sent[1], None if other == 7 else sent[0])
-                self.assertTrue(sent[0] == "0.95" or report.lost or report.unsent, (sent, report))
+                if other == 7:
+                    self.assertEqual((sent, len(report.lost)), ([None, None], 1))
+                else:
+                    self.assertEqual((sent, report.lost), (["0.95", "0.95"], []))
 
     def test_a_preset_told_apart_forgets_the_old_values_of_the_shared_one(self):
         """An edit to a value the shared preset once had isn't taken for a save from old memory and undone."""

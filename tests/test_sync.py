@@ -13,6 +13,7 @@ from unittest import mock
 
 import spoolman_for_orcaslicer.presets as presets_module
 import spoolman_for_orcaslicer.sync as sync_module
+from spoolman_for_orcaslicer.catalog import Catalog
 from spoolman_for_orcaslicer.config import DEFAULT_MACRO, OURS, SHARE_FIELD
 from spoolman_for_orcaslicer.files import legacy_encoding, read_json, read_own_json, readable_json, write_json
 from spoolman_for_orcaslicer.gcode import add_active_spool_to_file, split_list, spools_by_tool
@@ -819,6 +820,53 @@ class SpoolProfiles(Base):
         self.add_black(21, 550.0, fid=9, name="BLACK")["archived"] = False
         self.syncer().sync()
         self.assertEqual(self.presets()["JAYO PLA+ BLACK #21 · 550 g"], "SPOOLMAN_S21")
+
+    def left_by_0_2_4(self, name, filament_id):
+        """Spool 21 of filament 9 has preset `name` too, and its file, if it is another one."""
+        self.syncer().sync()
+        state = json.loads(self.state.read_text(encoding="utf-8"))
+        entry = {**copy.deepcopy(state["spool:4"]), "name": name, "shares_with": [9]}
+        entry["built"]["filament_id"] = "SPOOLMAN_S21"
+        for old in (entry, state["spool:4"]):
+            del old["meant_for"]
+        state["spool:21"] = entry
+        file = {**self.profile("JAYO PLA+ Black · 550 g"), "name": name, "filament_id": filament_id}
+        (self.files / f"{name}.json").write_text(json.dumps(file), encoding="utf-8")
+        self.state.write_text(json.dumps(state), encoding="utf-8")
+
+    def test_an_archived_spools_preset_goes_also_when_a_name_differs_only_in_case(self):
+        self.left_by_0_2_4("JAYO PLA+ BLACK · 550 g", "SPOOLMAN_S21")
+        self.add_black(21, 550.0, fid=9, name="BLACK")
+        self.spoolman.data[0]["archived"] = True
+        self.assertEqual(self.syncer().sync().removed, ["JAYO PLA+ Black · 550 g"])
+        self.assertEqual(self.presets()["JAYO PLA+ BLACK · 550 g"], "SPOOLMAN_S21")
+
+    def test_one_file_under_two_names_stays_with_its_spool(self):
+        """As on Windows, where names in another case are one file."""
+        self.left_by_0_2_4("JAYO PLA+ BLACK · 550 g", "SPOOLMAN_S21")
+        other = self.files / "JAYO PLA+ BLACK · 550 g.json"
+        other.unlink()
+        os.link(self.files / "JAYO PLA+ Black · 550 g.json", other)
+        self.assertEqual(self.syncer().sync().removed, [])
+        self.assertEqual(self.presets()["JAYO PLA+ Black · 550 g"], "SPOOLMAN_S4")
+
+    def test_a_shared_name_whose_other_spool_is_archived_stays(self):
+        self.left_by_0_2_4("JAYO PLA+ Black · 550 g", "SPOOLMAN_S21")
+        self.add_black(21, 550.0, fid=9)
+        self.spoolman.data[0]["archived"] = True
+        self.assertEqual(self.live("JAYO PLA+ Black · 550 g"), ("JAYO PLA+ Black · 550 g", "SPOOLMAN_S21"))
+
+    def test_a_name_that_changes_only_in_case_stays(self):
+        """On Windows a rename would delete the new file with the old one."""
+        self.syncer().sync()
+        self.spoolman.data[0]["filament"]["name"] = "BLACK"
+        self.assertEqual(self.live("JAYO PLA+ Black · 550 g"), ("JAYO PLA+ Black · 550 g", "SPOOLMAN_S4"))
+
+    def test_a_preset_gives_way_to_a_system_preset_that_appears_later(self):
+        self.syncer().sync()
+        with mock.patch.object(Catalog, "names", return_value={"JAYO PLA+ Black · 550 g"}):
+            self.assertEqual(self.syncer().sync().stale, 1)
+            self.assertEqual(self.live("JAYO PLA+ Black · 550 g"), ("JAYO PLA+ Black #4 · 550 g", "SPOOLMAN_S4"))
 
     def test_a_filament_named_like_a_name_with_an_id(self):
         targets = [

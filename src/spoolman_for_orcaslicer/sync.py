@@ -216,7 +216,7 @@ class Syncer:
             own.update({k: state[k]["name"] for k in theirs})
         staying = {t.key for t in targets} - set(strangers)
         going = {e["name"] for k, e in state.items() if k not in staying and e.get("name") and not e.get("removed")}
-        unique_names(targets, self.catalog.names(), own, going)
+        unique_names(targets, self.catalog.names(), own, going - set(own.values()))
         for target in targets:
             if any(target.key in keys for keys in claims.values()) and target.key not in own:
                 state[target.key]["name"] = target.name
@@ -476,14 +476,17 @@ class Syncer:
             n for n in replaced if n not in report.updated + report.created and n in self.names(new_state)
         ]
 
-        in_use = {entry.get("name", "").lower() for entry in new_state.values()}
+        in_use = {entry.get("name", "") for entry in new_state.values()}
         for key, known in state.items():
-            if key in new_state or known.get("name", "").lower() in in_use:
+            if key in new_state or known.get("name", "") in in_use:
                 continue
             try:
                 path = preset_path(self.folder, known["name"])
             except (SpoolmanError, KeyError):
                 continue
+            alike = [preset_path(self.folder, n) for n in in_use if n.lower() == known["name"].lower()]
+            if path.exists() and any(p.exists() and p.samefile(path) for p in alike):
+                continue  # one file under both names, as on Windows
             if path.exists() and is_ours(path):
                 if self.delete_live and self.delete_live(known["name"]):
                     report.loaded.append(known["name"])
