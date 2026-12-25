@@ -26,6 +26,17 @@
       "at": "2026-12-25T21:02:55Z",
       "by": "Chief of staff",
       "action": "init"
+    },
+    {
+      "at": "2026-12-25T21:02:57Z",
+      "by": "Chief of staff",
+      "action": "our own issue (Found by an agent in the live check of #64 on macOS (https://github.com/Igloczek/spoolman-for-orcaslicer/pull/64); no user reported it.)"
     }
-  ]
+  ],
+  "own": {
+    "at": "2026-12-25T21:02:57Z",
+    "by": "Chief of staff",
+    "evidence": "Found by an agent in the live check of #64 on macOS (https://github.com/Igloczek/spoolman-for-orcaslicer/pull/64); no user reported it.",
+    "reporterWas": "Igloczek"
+  }
 }
