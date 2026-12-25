@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "repo": "Igloczek/spoolman-for-orcaslicer",
+  "issue": 65,
+  "title": "A preset saved while a sync runs: an edit back to the value from before that sync is lost without a message.",
+  "kind": "issue",
+  "reporter": "Igloczek",
+  "affectedUsers": [],
+  "owner": null,
+  "resolution": "fix",
+  "problem": "A preset saved while a sync runs: an edit back to the value from before that sync is lost without a message.",
+  "acceptance": "A test that fails before the fix: a save during a sync that sets a setting back to its earlier value reaches Spoolman or is named, while a save without a change still doesn't undo a change made in Spoolman. Whether an automatic sync tells the user it left a preset alone is decided and noted.",
+  "items": [
+    {
+      "id": "original",
+      "summary": "A preset saved while a sync runs: an edit back to the value from before that sync is lost without a message.",
+      "status": "open"
+    }
+  ],
+  "positions": [],
+  "flags": [],
+  "comments": [],
+  "closed": null,
+  "history": [
+    {
+      "at": "2026-12-25T21:02:49Z",
+      "by": "Chief of staff",
+      "action": "init"
+    }
+  ]
+}
