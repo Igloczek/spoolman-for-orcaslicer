@@ -14,7 +14,8 @@
     {
       "id": "original",
       "summary": "After the Spoolman address changes, an edit not sent yet is written to a different filament on the new server.",
-      "status": "open"
+      "status": "open",
+      "commit": "aaf7cb774c6ec7d8a540c997dc3a077437fa3470"
     }
   ],
   "positions": [],
@@ -31,6 +32,11 @@
       "at": "2026-12-24T20:32:24Z",
       "by": "Chief of staff",
       "action": "our own issue (Found by agents in the review of #37 (https://github.com/Igloczek/spoolman-for-orcaslicer/pull/37#pullrequestreview-6500771475) and reproduced in 0.2.4 by the build thread; no user reported it.)"
+    },
+    {
+      "at": "2026-12-25T15:46:25Z",
+      "by": "Chief of staff",
+      "action": "item commit original"
     }
   ],
   "own": {
