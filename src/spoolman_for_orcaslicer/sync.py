@@ -127,13 +127,16 @@ def holds_settings_of(entry: dict, saved: dict) -> bool:
     return in_common(meant_for.get(saved["filament_id"], {}), meant_for.get(preset_id(entry), {}))
 
 
+WAIT_NOTE = "Spoolman: waiting for another OrcaSlicer window to finish its sync. If this lasts, close that window."
+
+
 def alone(method: Callable) -> Callable:
     """From reading the sync state to writing it, no other OrcaSlicer window may do the same: one would write
     back what it read and drop what the other recorded."""
 
     @functools.wraps(method)
     def locked(self: Syncer, *args: Any, **kwargs: Any) -> Any:
-        with one_window(self.state_path.with_name("state.lock")):
+        with one_window(self.state_path.with_name("state.lock"), self.long_wait):
             return method(self, *args, **kwargs)
 
     return locked
@@ -159,11 +162,13 @@ class Syncer:
         rename_live: Callable[[str, str], bool] | None = None,
         session: str = "",
         in_memory: Callable[[str], dict | None] | None = None,
+        long_wait: Callable[[], None] = lambda: log(WAIT_NOTE),
     ):
         self.spoolman, self.catalog, self.folder, self.state_path = spoolman, catalog, folder, state_path
         self.per_spool, self.version = per_spool, version
         self.delete_live, self.rename_live = delete_live, rename_live
         self.session, self.in_memory = session, in_memory  # this OrcaSlicer, and a preset as it has it loaded
+        self.long_wait = long_wait
 
     def loaded_preset(self, name: str) -> dict | None:
         return self.in_memory(name) if self.in_memory else None
@@ -460,6 +465,10 @@ class Syncer:
             target, entry, build, rename, name, path, old_name, old_path, saved, there, edits, built, parent, preset = (
                 write
             )
+            now = read_preset(old_path)
+            if now and (now != there or (saved and now != saved)):
+                new_state[target.key] = unwritten[target.key]  # saved in OrcaSlicer meanwhile: the next sync takes it
+                continue
             renamed = False
             if rename:
                 save_preset(path, preset)  # a new preset, and a new Orca Cloud copy

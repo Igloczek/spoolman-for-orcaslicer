@@ -15,6 +15,7 @@ import time
 from unittest import mock
 
 from spoolman_for_orcaslicer.catalog import Catalog
+from spoolman_for_orcaslicer.lock import one_window
 from spoolman_for_orcaslicer.spoolman import SpoolmanError
 from spoolman_for_orcaslicer.sync import Syncer
 from spoolman_for_orcaslicer.values import same_setting
@@ -968,6 +969,48 @@ class VariantEdits(VariantsBase):
                 self.orca.restart()
                 self.syncer().sync()
                 self.assert_file(self.edited, ["0.95", "0.97", *["0.98"] * 4])
+
+    def test_an_edit_saved_while_a_sync_runs_is_kept(self):
+        """The sync has read the preset and is about to write another value."""
+        for step in ("take_edits", "save_state"):
+            for notify in (True, False):
+                with self.subTest(step=step, notify=notify):
+                    self.tearDown()
+                    self.setUp()
+                    self.set_in_spoolman("17", SPEED)
+                    syncer = self.orca.syncer()
+                    original = getattr(syncer, step)
+
+                    def then_saved(first, *args, original=original, syncer=syncer, step=step, **kwargs):
+                        result = original(first, *args, **kwargs)
+                        if first.get("name", self.edited) == self.edited:
+                            setattr(syncer, step, original)
+                            self.orca.edit(self.edited, FLOW, "0.95")
+                            self.orca.save(self.edited, notify=False)
+                        return result
+
+                    setattr(syncer, step, then_saved)
+                    syncer.sync()
+                    if notify:
+                        self.syncer().push_saved(self.edited)
+                        self.assertEqual(self.in_spoolman(), "0.95")
+                    self.syncer().sync()
+                    self.assertEqual((self.in_spoolman(), self.in_spoolman(SPEED)), ("0.95", "17"))
+                    for name in (self.edited, self.sibling):
+                        self.assert_file(name, "0.95")
+                        self.assert_file(name, "17", SPEED)
+                    self.assertFalse(self.syncer().sync().changed)
+
+    def test_noting_what_orcaslicer_loaded_waits_for_the_other_window(self):
+        """Neither starts while another window has the lock."""
+        lock = self.state.with_name("state.lock")
+        for act in (lambda: self.syncer().opened(), lambda: self.syncer().loaded([self.edited])):
+            thread = threading.Thread(target=act)
+            with one_window(lock, self.fail):
+                thread.start()
+                thread.join(0.3)
+                self.assertTrue(thread.is_alive())
+            thread.join()
 
     def share_a_preset(self, filament_id):
         """Up to 0.2.4 a new spool took the name another spool's preset still had. OrcaSlicer has spool 4 loaded."""

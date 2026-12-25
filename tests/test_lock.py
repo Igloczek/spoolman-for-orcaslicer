@@ -20,7 +20,7 @@ import sys
 from pathlib import Path
 import tests
 from spoolman_for_orcaslicer.lock import one_window
-with one_window(Path(sys.argv[1])):
+with one_window(Path(sys.argv[1]), print):
     print("held", flush=True)
     sys.stdin.read()
 """
@@ -46,7 +46,7 @@ class Lock(unittest.TestCase):
                 entered = threading.Event()
 
                 def enter(entered=entered):
-                    with one_window(self.path):
+                    with one_window(self.path, self.fail):
                         entered.set()
 
                 thread = threading.Thread(target=enter)
@@ -59,15 +59,33 @@ class Lock(unittest.TestCase):
                 window.stdout.close()
                 window.stdin.close()
 
+    def test_a_long_wait_is_told_once(self):
+        told = []
+        module = sys.modules[one_window.__module__]
+
+        def wait():
+            with one_window(self.path, lambda: told.append(1)):
+                pass
+
+        thread = threading.Thread(target=wait)
+        with mock.patch.object(module, "LONG_WAIT_SECONDS", 0.05), one_window(self.path, self.fail):
+            thread.start()
+            thread.join(0.5)
+        thread.join()
+        self.assertEqual(told, [1])
+
     def test_free_again_after_an_error(self):
         for _ in range(2):
-            with self.assertRaises(ValueError), one_window(self.path):
+            with self.assertRaises(ValueError), one_window(self.path, self.fail):
                 raise ValueError
 
     @unittest.skipIf(os.name == "nt", "flock")
     def test_a_drive_that_cannot_lock(self):
         entered = False
-        with mock.patch("fcntl.flock", side_effect=OSError(errno.ENOLCK, "No locks available")), one_window(self.path):
+        with (
+            mock.patch("fcntl.flock", side_effect=OSError(errno.ENOLCK, "No locks available")),
+            one_window(self.path, self.fail),
+        ):
             entered = True
         self.assertTrue(entered)
 
@@ -80,5 +98,5 @@ class Lock(unittest.TestCase):
         module = importlib.util.module_from_spec(spec)
         with mock.patch.dict(sys.modules, msvcrt=msvcrt), mock.patch("os.name", "nt"):
             spec.loader.exec_module(module)
-            with module.one_window(self.path):
+            with module.one_window(self.path, self.fail):
                 self.assertEqual([call.args[1:] for call in msvcrt.locking.call_args_list], [(2, 1)] * 2)

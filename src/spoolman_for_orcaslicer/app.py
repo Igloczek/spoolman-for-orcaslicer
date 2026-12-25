@@ -16,7 +16,7 @@ from .orca_host import can_drive_orca, message, notify, orca, preset_in_memory, 
 from .pages import ICON_INLINE, LIVE_NOTE, SETTINGS_HTML
 from .presets import filament_folder, preset_path
 from .spoolman import Spoolman, SpoolmanError, normalize_url
-from .sync import Report, Syncer, take_over_storage
+from .sync import WAIT_NOTE, Report, Syncer, take_over_storage
 
 
 class Plugin:
@@ -88,7 +88,13 @@ class Plugin:
             rename_live=rename_in_orca,
             session=cls.session,
             in_memory=preset_in_memory,
+            long_wait=tell_long_wait,
         )
+
+
+def tell_long_wait() -> None:
+    log(WAIT_NOTE)
+    notify(WAIT_NOTE)
 
 
 def import_into_orca(name: str) -> None:
