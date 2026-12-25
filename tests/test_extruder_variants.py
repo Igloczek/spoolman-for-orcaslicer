@@ -1045,6 +1045,32 @@ class VariantEdits(VariantsBase):
             self.orca.sync()
             self.assertEqual(self.profile(self.WHITE)[FLOW], tuned)
 
+    def test_a_preset_that_moves_back_to_a_filament_whose_earlier_one_was_removed(self):
+        """The filament's key still has the removed preset: OrcaSlicer may write that one back."""
+        make = self.syncer
+        self.syncer = lambda: vars(syncer := make()).update(per_spool=False) or syncer
+        self.addCleanup(lambda: self.__dict__.pop("syncer", None))
+        self.spoolman.data[1]["archived"] = True
+        white = self.spoolman.data[0]["filament"]
+        for key in ("name", "extra"):  # both spools' data are one filament
+            self.spoolman.data[1]["filament"][key] = white[key]
+        self.orca.sync()
+        first, name = self.WHITE, "SUNLU PLA Snow"
+        white["name"], white["extra"]["orca_profile"] = "PLA Snow", json.dumps(name)
+        self.orca.sync()
+        self.orca.restart()
+        self.orca.edit(name, FLOW, "0.95", 0)
+        self.orca.edit(name, FLOW, "0.96", 1)
+        self.orca.save(name)
+        tuned = self.profile(name)[FLOW]
+        del white["extra"]["orca_profile"]
+        self.orca.memory[first] = {**self.profile(name), "name": first}
+        self.orca.save(first, notify=False)
+        self.orca.sync()
+        self.assertEqual(self.profile(name)[FLOW], tuned)
+        self.assertEqual([p.stem for p in self.files.glob("*.json")], [name])
+        self.assertEqual(self.spoolman.patches, [])
+
     def test_a_filament_without_a_profile_keeps_its_preset_when_it_leaves_a_shared_one(self):
         for stopped in (False, True):
             with self.subTest(stopped=stopped):

@@ -191,9 +191,14 @@ class Syncer:
         # A filament that joins or leaves a shared profile gets another key, and may keep its preset.
         keys = {t.key for t in targets}
         for target in targets:
-            for key in [k for k, e in state.items() if k not in keys and target.key not in state]:
+            there = state.get(target.key)
+            if there and not there.get("removed"):
+                continue
+            for key in [k for k in state if k not in keys]:
                 if state[key].get("name") == target.name and preset_id(state[key]) == target.filament_id:
                     state[target.key] = {**state.pop(key), "shares_with": target.shares_with}
+                    if there and "name" in there:  # OrcaSlicer may write that one back: the sync still removes it
+                        state[f"removed:{there['name']}"] = there
         # Before the files are read: what is saved after this is an edit the next sync finds.
         memory = {t.key: self.loaded_preset(state.get(t.key, {}).get("name") or t.name) for t in targets}
 
