@@ -786,9 +786,9 @@ class VariantEdits(VariantsBase):
         except KeyboardInterrupt:
             return None
 
-    def for_each_stop(self, check, writes=4):
+    def for_each_stop(self, check):
         for after in (True, False):
-            for write in range(1 if after else 2, writes + 1):
+            for write in range(1 if after else 2, 5):
                 with self.subTest(write=write, after=after):
                     self.tearDown()
                     self.setUp()
@@ -909,7 +909,7 @@ class VariantEdits(VariantsBase):
 
         for moved in (False, True):
             with self.subTest(moved=moved):
-                self.for_each_stop(lambda write, after, moved=moved: check(write, after, moved), writes=3)
+                self.for_each_stop(lambda write, after, moved=moved: check(write, after, moved))
 
     def test_two_windows_save_within_a_second(self):
         """The first window's event finds what the second one wrote."""
