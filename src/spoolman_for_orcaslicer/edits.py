@@ -6,7 +6,8 @@ has changed in the file since OrcaSlicer loaded it. So the sync state holds, for
 - "file": the synced settings as the plugin last left or took them,
 - "sessions": for each OrcaSlicer (several windows can be open), the older values it "holds" in memory,
 - "own": values per extruder variant that stay in this preset. "value" is what Spoolman holds with them:
-  once that changes, it replaces them. "local" ones have no value to share and stay.
+  once that changes, it replaces them. "was" is the file's value before a save, until a sync knows what
+  Spoolman holds. "local" ones have no value to share and stay.
 """
 
 from __future__ import annotations
@@ -98,8 +99,9 @@ def take_edits(
     file, own = (dict(entry.get(k) or {}) for k in ("file", "own"))
 
     def keep_unsent(key: str, now: Any) -> None:
+        earlier = own.get(key, {"was": file[key]} if just_saved and key in file else {})
+        own[key] = {"list": now, "base": now, **{k: earlier[k] for k in ("value", "was") if k in earlier}}
         file[key] = now
-        own[key] = {"list": now, "base": now}
         result.unsure.append(SYNCED[key][0])
 
     for key, now in saved.items():
@@ -112,19 +114,20 @@ def take_edits(
         if known and key not in own and equal(key, now, built[key]):  # an older version of the plugin sent it
             file[key] = now
             continue
-        if known and in_old_memory(entry, key, now, session if just_saved else None):
+        ours = in_memory is not None and equal(key, now, in_memory.get(key))
+        if known and in_old_memory(entry, key, now, session if ours else None):
             result.restored[key] = file[key]
             continue
         several = len(per_variant(now, is_text(key))) > 1
         if not known:
-            file[key] = now
             if equal(key, now, built[key]):
+                file[key] = now
                 continue
             # The first look at a setting, after an update of the plugin: whether the user edited it or
             # OrcaSlicer wrote it from old memory, and what Spoolman held then, is not known.
             keep_unsent(key, now)
             continue
-        elif session not in sessions or in_memory is None or not equal(key, now, in_memory.get(key)):
+        elif session not in sessions or not ours:
             keep_unsent(key, now)
             continue
         else:
@@ -148,7 +151,7 @@ def take_edits(
         shared = shared and sure
         encoded = encode_extra(definition, value) if shared and value is not None else None
         if not shared or (value is not None and encoded is None):
-            own[key] = {"list": now, "base": base, "local": True}
+            own[key] = {"list": now, "base": base, **({"local": True} if sure else {})}
             if several:
                 (result.kept if sure else result.unsure).append(SYNCED[key][0])
             continue
@@ -168,7 +171,11 @@ def with_own_values(entry: dict, preset: dict, saved: dict | None, profile: dict
         variants = len(per_variant(profile.get(key, preset[key]), is_text(key)))
         if key in own:
             in_spoolman = extra.get(EXTRA_PREFIX + key)
-            kept = own[key] if "local" in own[key] else {"value": in_spoolman, **own[key]}
+            kept = dict(own[key])
+            if "local" not in kept and "value" not in kept:
+                changed = in_spoolman is not None and not equal(key, preset[key], kept.get("was", preset[key]))
+                kept["value"] = None if changed else in_spoolman
+            kept.pop("was", None)
             own[key] = kept
             if kept.get("local") or canonical(decode_extra(in_spoolman)) == canonical(decode_extra(kept["value"])):
                 # The profile for another printer can have another number of variants: the list waits.

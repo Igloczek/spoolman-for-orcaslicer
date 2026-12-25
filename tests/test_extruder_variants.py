@@ -660,6 +660,28 @@ class VariantEdits(VariantsBase):
         report = second.sync()
         self.assertEqual((report.unsure, report.kept), ([f"{self.edited}: Flow ratio"], []))
         self.assertEqual((self.in_spoolman(), self.spoolman.patches), ("0.93", []))
+        self.set_in_spoolman("0.91")
+        second.sync()
+        self.assert_file(self.edited, "0.91")
+
+    def test_an_edit_the_plugin_is_not_sure_of_gives_way_to_spoolman(self):
+        """Also to a change made between the save and the next sync."""
+        self.orca.edit(self.edited, FLOW, "0.95")
+        self.orca.session = "just started"
+        self.assertEqual(self.orca.save(self.edited).unsure, [f"{self.edited}: Flow ratio"])
+        self.set_in_spoolman("0.91")
+        self.orca.sync()
+        self.assert_file(self.edited, "0.91")
+
+    def test_an_edit_to_a_value_another_window_still_has(self):
+        self.set_in_spoolman("0.93")
+        self.orca.sync()  # it keeps 0.98 in memory
+        second = OrcaSlicer(self)
+        second.edit(self.edited, FLOW, "0.98")
+        second.save(self.edited, notify=False)
+        second.sync()
+        self.assertEqual(self.in_spoolman(), "0.98")
+        self.assert_file(self.edited, "0.98")
 
     def test_an_edit_lost_when_closing_is_sent_despite_older_windows(self):
         self.set_in_spoolman("0.93")
