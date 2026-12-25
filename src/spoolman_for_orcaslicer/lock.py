@@ -1,0 +1,48 @@
+"""One OrcaSlicer window at a time: each runs its own copy of the plugin, and they share the sync state."""
+
+from __future__ import annotations
+
+import errno
+import os
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+from typing import BinaryIO
+
+from .log import log
+
+if os.name == "nt":
+    import msvcrt
+else:
+    import fcntl
+
+LOCK_POLL_SECONDS = 0.1
+
+
+def try_lock(file: BinaryIO) -> bool:
+    """The system frees the lock when the file is closed, also when OrcaSlicer crashes."""
+    try:
+        if os.name == "nt":
+            msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError as exc:
+        if exc.errno in (errno.EAGAIN, errno.EACCES):  # another window has it
+            return False
+        raise
+    return True
+
+
+@contextmanager
+def one_window(path: Path) -> Iterator[None]:
+    """Wait until no other window has this lock, and hold it. Where files can't be locked (some network
+    drives), go on without: the plugin works, only two windows at the same moment aren't kept apart."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("ab") as file:
+        try:
+            while not try_lock(file):
+                time.sleep(LOCK_POLL_SECONDS)
+        except OSError as exc:
+            log(f"can't lock {path.name}, so don't sync in two OrcaSlicer windows at once: {exc}")
+        yield

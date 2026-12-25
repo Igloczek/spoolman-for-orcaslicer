@@ -3,15 +3,18 @@
 from __future__ import annotations
 
 import copy
+import functools
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from .catalog import Catalog
 from .config import EXTRA_PREFIX, SYNCED
 from .edits import Edits, before_writing, equal, in_old_memory, opened, remember, take_edits, with_own_values
 from .files import read_json, read_own_json, write_json
+from .lock import one_window
 from .log import log
 from .naming import Target, in_common, is_name_of, recipients, targets_for, unique_names
 from .presets import (
@@ -122,6 +125,18 @@ def holds_settings_of(entry: dict, saved: dict) -> bool:
     its shared profile got another first filament, or its name another spool of the same filament."""
     meant_for = entry["meant_for"]
     return in_common(meant_for.get(saved["filament_id"], {}), meant_for.get(preset_id(entry), {}))
+
+
+def alone(method: Callable) -> Callable:
+    """From reading the sync state to writing it, no other OrcaSlicer window may do the same: one would write
+    back what it read and drop what the other recorded."""
+
+    @functools.wraps(method)
+    def locked(self: Syncer, *args: Any, **kwargs: Any) -> Any:
+        with one_window(self.state_path.with_name("state.lock")):
+            return method(self, *args, **kwargs)
+
+    return locked
 
 
 class Syncer:
@@ -292,6 +307,7 @@ class Syncer:
                     pushed_by[fid, name] = known["name"]
         return pushed, found
 
+    @alone
     def sync(self, live: bool = False) -> Report:
         """Bring the preset files in line with Spoolman.
 
@@ -503,6 +519,7 @@ class Syncer:
             report.errors.append(f"Couldn't save the sync state: {exc}")
         return report
 
+    @alone
     def opened(self) -> None:
         """OrcaSlicer has started: note what it loaded, before a save or a sync."""
         state = self.state()
@@ -514,6 +531,7 @@ class Syncer:
         if state:
             self.save_state(state)
 
+    @alone
     def loaded(self, names: list[str]) -> None:
         """OrcaSlicer has loaded these presets as their files are."""
         state = self.state()
@@ -526,6 +544,7 @@ class Syncer:
     def names(state: dict) -> set[str]:
         return {entry["name"] for entry in state.values() if entry.get("name") and not entry.get("removed")}
 
+    @alone
     def push_saved(self, name: str) -> Report:
         """Write the settings of a preset just saved in OrcaSlicer to Spoolman."""
         report = Report()

@@ -10,6 +10,7 @@ import json
 import os
 import random
 import sys
+import threading
 import time
 from unittest import mock
 
@@ -924,6 +925,49 @@ class VariantEdits(VariantsBase):
         self.assertEqual(self.spoolman.patches, [])
         self.orca.sync()
         self.assertFalse((self.files / f"{left}.json").exists())
+
+    def meanwhile(self, act, other_window):
+        """`act` reads the state and then waits for Spoolman; `other_window` starts at that moment."""
+        thread, fields = threading.Thread(target=other_window), self.spoolman.fields
+
+        def slow():
+            self.spoolman.fields = fields
+            thread.start()
+            thread.join(0.5)  # it finishes before `act` goes on, unless it has to wait for it
+            return fields()
+
+        self.spoolman.fields = slow
+        act()
+        thread.join()
+
+    def test_two_windows_at_once_keep_the_values_that_wait_for_a_printer(self):
+        """The printer of the other window has one flow ratio, so the values per variant are in the state only."""
+
+        def sync():
+            self.orca.sync()
+
+        def save():
+            self.orca.edit(self.sibling, SPEED, "15")
+            self.orca.save(self.sibling)
+
+        for act in (sync, save):
+            with self.subTest(act=act.__name__):
+                self.tearDown()
+                self.setUp()
+                other, several = OrcaSlicer(self), self.profile_values[FLOW]
+                other.edit(self.edited, FLOW, "0.95", 0)
+                other.edit(self.edited, FLOW, "0.97", 1)
+
+                def switch_printer(other=other):
+                    other.save(self.edited)
+                    self.profile_values[FLOW] = "0.98"
+                    other.sync()
+
+                self.meanwhile(act, switch_printer)
+                self.profile_values[FLOW] = several
+                self.orca.restart()
+                self.syncer().sync()
+                self.assert_file(self.edited, ["0.95", "0.97", *["0.98"] * 4])
 
     def share_a_preset(self, filament_id):
         """Up to 0.2.4 a new spool took the name another spool's preset still had. OrcaSlicer has spool 4 loaded."""
