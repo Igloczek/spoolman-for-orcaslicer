@@ -14,7 +14,8 @@
     {
       "id": "original",
       "summary": "Saving a preset of your own that replaced a plugin preset under the same name sends its settings to Spoolman.",
-      "status": "open"
+      "status": "open",
+      "commit": "05b869571c14583703c6bbb50b101f5ff3878cad"
     }
   ],
   "positions": [],
@@ -31,6 +32,11 @@
       "at": "2026-12-24T21:32:10Z",
       "by": "Chief of staff",
       "action": "our own issue (Found by agents in the review of #37 (https://github.com/Igloczek/spoolman-for-orcaslicer/pull/37#pullrequestreview-6501232025) and reproduced in 0.2.4 by the build thread; no user reported it.)"
+    },
+    {
+      "at": "2026-12-25T10:28:00Z",
+      "by": "Build #37",
+      "action": "item commit original"
     }
   ],
   "own": {
