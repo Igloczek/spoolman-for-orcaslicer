@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "repo": "Igloczek/spoolman-for-orcaslicer",
+  "issue": 59,
+  "title": "A preset the plugin removed comes back for good when OrcaSlicer saves it from memory after the next sync.",
+  "kind": "issue",
+  "reporter": "Igloczek",
+  "affectedUsers": [],
+  "owner": null,
+  "resolution": "fix",
+  "problem": "A preset the plugin removed comes back for good when OrcaSlicer saves it from memory after the next sync.",
+  "acceptance": "A test that fails before the fix: archive a spool, sync twice without a restart, save its still loaded preset; the next sync removes the file.",
+  "items": [
+    {
+      "id": "original",
+      "summary": "A preset the plugin removed comes back for good when OrcaSlicer saves it from memory after the next sync.",
+      "status": "open"
+    }
+  ],
+  "positions": [],
+  "flags": [],
+  "comments": [],
+  "closed": null,
+  "history": [
+    {
+      "at": "2026-12-25T11:03:44Z",
+      "by": "Chief of staff",
+      "action": "init"
+    }
+  ]
+}
