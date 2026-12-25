@@ -2,7 +2,7 @@
 
 All notable changes are documented here. This project follows Semantic Versioning.
 
-## Unreleased
+## 0.3.0 - 2026-12-26
 
 Flow ratio, pressure advance, nozzle temperature and retraction edited in OrcaSlicer now reach Spoolman with every profile.
 
@@ -30,6 +30,10 @@ Flow ratio, pressure advance, nozzle temperature and retraction edited in OrcaSl
 - **An edit you save while a sync runs is no longer overwritten.** The sync now checks each preset again right before it writes it, and leaves one you just saved for the next sync. One exception: if two spools shared a preset (see above), don't edit it until the first sync has finished.
 - **A preset you have selected gets the values a sync brings** (OrcaSlicer 2.6 nightlies). It kept the old ones, and saving the preset put them back in Spoolman. Changes you haven't saved yet stay.
 - **An edit is no longer lost when you archive its spool before the next sync.** The sync still sends it, as long as the filament has another active spool; otherwise it names the settings.
+
+**Coming from 0.2.2 or older?** Please also [check three settings](https://github.com/Igloczek/spoolman-for-orcaslicer/releases/tag/v0.2.3) that those versions may have turned off in Spoolman. Updating doesn't correct them.
+
+**Update:** download `spoolman_for_orcaslicer.py` below and install it in OrcaSlicer under **Plugins**, replacing the old one, then run **Sync Spoolman**. Your settings and presets stay.
 
 ## 0.2.4 - 2026-12-24
 
