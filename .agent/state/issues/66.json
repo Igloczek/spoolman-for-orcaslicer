@@ -14,7 +14,8 @@
     {
       "id": "original",
       "summary": "In OrcaSlicer 2.6, saving a spool preset that is selected in a slot, or not loaded yet during a sync, puts an old value back in Spoolman without a message.",
-      "status": "open"
+      "status": "open",
+      "commit": "9db81d7cdc8f4bf7c57444513d17ba2c95a9e445"
     }
   ],
   "positions": [],
@@ -31,6 +32,11 @@
       "at": "2026-12-25T21:02:57Z",
       "by": "Chief of staff",
       "action": "our own issue (Found by an agent in the live check of #64 on macOS (https://github.com/Igloczek/spoolman-for-orcaslicer/pull/64); no user reported it.)"
+    },
+    {
+      "at": "2026-12-25T23:43:23Z",
+      "by": "Chief of staff",
+      "action": "item commit original"
     }
   ],
   "own": {
