@@ -79,15 +79,22 @@ def in_old_memory(entry: dict, key: str, value: Any, session: str | None = None)
 
 
 def take_edits(
-    entry: dict, saved: dict, profile: dict, fields: dict[str, dict], session: str, just_saved: bool
+    entry: dict,
+    saved: dict,
+    in_memory: dict | None,
+    profile: dict,
+    fields: dict[str, dict],
+    session: str,
+    just_saved: bool,
 ) -> Edits:
-    """The edits in a preset file, recorded in its state `entry`. `just_saved`: this OrcaSlicer wrote it
-    now; otherwise the sync found it so, and any OrcaSlicer may have written it."""
+    """The edits in a preset file, recorded in its state `entry`. `in_memory`: the preset as this OrcaSlicer
+    has it, None when it isn't loaded. OrcaSlicer writes from memory, so a value it doesn't have there is
+    another one's, and what that one changed isn't known. `just_saved`: this OrcaSlicer wrote the file now;
+    otherwise the sync found it so, and it may also have been loaded from a closed OrcaSlicer's file."""
     result = Edits()
     built = entry.get("built") or {}
     sessions = entry.setdefault("sessions", {})
     file, own = (dict(entry.get(k) or {}) for k in ("file", "own"))
-    holds = sessions.get(session, {}).get("holds", {})
 
     def keep_unsent(key: str, now: Any) -> None:
         file[key] = now
@@ -116,13 +123,15 @@ def take_edits(
             # OrcaSlicer wrote it from old memory, and what Spoolman held then, is not known.
             keep_unsent(key, now)
             continue
-        elif session not in sessions:  # a window that opened or lost sight of it unnoticed
+        elif session not in sessions or in_memory is None or not equal(key, now, in_memory.get(key)):
             keep_unsent(key, now)
             continue
         else:
             in_use = key in own and equal(key, own[key]["list"], file[key])
-            base = own[key]["base"] if in_use else holds.get(key, file[key])
-            writers = [] if in_use or just_saved else [s["holds"].get(key, file[key]) for s in sessions.values()]
+            in_file = own[key]["base"] if in_use else file[key]
+            bases = {name: s["holds"].get(key, in_file) for name, s in sessions.items()}
+            base = bases[session]
+            writers = [] if just_saved else bases.values()
             for name, other in sessions.items():
                 if name == session and just_saved:
                     other["holds"].pop(key, None)
@@ -131,7 +140,7 @@ def take_edits(
             file[key] = now
         own.pop(key, None)
         shared, value = shared_value(key, now, base, profile.get(key))
-        for other_base in writers:  # another window may have written it, and its edit means another value
+        for other_base in writers:  # a closed OrcaSlicer may have written it, meaning another value
             other_shared, other_value = shared_value(key, now, other_base, profile.get(key))
             shared = shared and not (other_shared and other_value != value)
         encoded = encode_extra(definition, value) if shared and value is not None else None

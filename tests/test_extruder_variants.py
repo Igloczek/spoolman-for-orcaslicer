@@ -30,7 +30,9 @@ class VariantsBase(Base):
 
     def setUp(self):
         super().setUp()
+        self.edited, self.sibling = "SUNLU PLA Matte White · 300 g", "SUNLU PLA Matte White · 800 g"
         self.profile_values = dict(ORCA["profile"])
+        self.loaded = {self.edited: ORCA["saved"]}
         self.spoolman = FakeSpoolman([])
         white = filament(1, "SUNLU", "PLA Matte White", "PLA")
         white["settings_extruder_temp"] = white["settings_bed_temp"] = None
@@ -38,19 +40,18 @@ class VariantsBase(Base):
             {**spool(1, 1, remaining=812.4), "filament": white},
             {**spool(4, 1, remaining=300.0), "filament": json.loads(json.dumps(white))},
         ]
-        self.edited, self.sibling = "SUNLU PLA Matte White · 300 g", "SUNLU PLA Matte White · 800 g"
 
     def syncer(self):
         entry, config = system("Generic PLA @System", "Generic", "PLA")
         del config["filament_start_gcode"]  # the fixture leaves G-code out
         catalog = Catalog([entry], lambda _name: {**config, **self.profile_values})
-        loaded = {self.edited: ORCA["saved"]}
-        return Syncer(self.spoolman, catalog, self.profiles, self.state, per_spool=True, in_memory=loaded.get)
+        return Syncer(self.spoolman, catalog, self.profiles, self.state, per_spool=True, in_memory=self.loaded.get)
 
     def orca_saves(self, **edits):
         """The file OrcaSlicer writes for the edited spool's preset."""
         path = self.files / f"{self.edited}.json"
-        path.write_text(json.dumps({**ORCA["saved"], **edits}), encoding="utf-8")
+        self.loaded[self.edited] = {**ORCA["saved"], **edits}
+        path.write_text(json.dumps(self.loaded[self.edited]), encoding="utf-8")
 
     def on_save(self):
         return self.syncer().push_saved(self.edited)
@@ -586,6 +587,66 @@ class VariantEdits(VariantsBase):
         report = self.orca.sync()
         self.assertEqual((report.kept, self.spoolman.patches), ([f"{self.edited}: Flow ratio"], []))
         self.assert_file(self.edited, ["0.98", *["0.93"] * 5])
+
+    def test_a_sync_leaves_the_save_of_a_window_nobody_knows(self):
+        second = self.window_that_missed_a_sync()
+        second.save(self.edited, notify=False)
+        report = self.orca.sync()
+        self.assertEqual((report.kept, self.spoolman.patches), ([f"{self.edited}: Flow ratio"], []))
+        self.assert_file(self.sibling, "0.93")
+
+    def test_a_sync_leaves_several_new_values_from_another_window(self):
+        """0.93 is new to the window that wrote it, but not to the one that syncs."""
+        self.set_in_spoolman("0.93")
+        self.orca.sync()
+        second = OrcaSlicer(self)
+        self.orca.edit(self.edited, FLOW, "0.93")
+        self.orca.edit(self.edited, FLOW, "0.95", 0)
+        self.orca.save(self.edited, notify=False)
+        report = second.sync()
+        self.assertEqual((report.kept, self.spoolman.patches), ([f"{self.edited}: Flow ratio"], []))
+
+    def test_an_edit_on_old_memory_while_the_preset_has_its_own_list(self):
+        self.set_in_spoolman("0.93")
+        self.orca.sync()  # it keeps 0.98 in memory
+        second = OrcaSlicer(self)
+        second.edit(self.edited, FLOW, "0.95", 0)
+        second.save(self.edited)
+        self.assertEqual(self.in_spoolman(), "0.95")
+        self.orca.edit(self.edited, FLOW, "0.93", 0)
+        self.orca.save(self.edited)
+        self.assertEqual(self.in_spoolman(), "0.93")
+
+    def test_a_late_event_does_not_send_what_another_window_wrote(self):
+        """The preset's name went to another spool, and that one was edited, before the event came."""
+        self.set_in_spoolman("0.93")
+        self.orca.sync()
+        second = OrcaSlicer(self)
+        second.edit(self.edited, FLOW, "0.98", 0)
+        second.save(self.edited, notify=False)
+        report = self.orca.syncer().push_saved(self.edited)
+        self.assertEqual((report.kept, self.spoolman.patches), ([f"{self.edited}: Flow ratio"], []))
+
+    def test_a_list_that_has_to_wait_survives_a_sync_that_breaks_off(self):
+        tuned = ["0.95", "0.97", *["0.98"] * 4]
+        self.orca.memory[self.edited][FLOW] = tuned
+        self.orca.save(self.edited, notify=False)
+        many, self.profile_values[FLOW] = self.profile_values[FLOW], "0.98"
+        with (
+            mock.patch("spoolman_for_orcaslicer.sync.remove_preset"),
+            mock.patch("spoolman_for_orcaslicer.sync.save_preset", side_effect=self.write_then_die),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            self.syncer().sync()
+        self.profile_values[FLOW] = many
+        self.orca.restart()
+        self.syncer().sync()
+        self.assert_file(self.edited, tuned)
+
+    def write_then_die(self, path, preset):
+        path.write_text(json.dumps(preset), encoding="utf-8")
+        if path.stem == self.edited:
+            raise KeyboardInterrupt
 
     def test_an_edit_lost_when_closing_is_sent_despite_older_windows(self):
         self.set_in_spoolman("0.93")

@@ -94,12 +94,21 @@ class Syncer:
         delete_live: Callable[[str], bool] | None = None,
         rename_live: Callable[[str, str], bool] | None = None,
         session: str = "",
-        in_memory: Callable[[str], dict | None] = lambda _name: None,
+        in_memory: Callable[[str], dict | None] | None = None,
     ):
         self.spoolman, self.catalog, self.folder, self.state_path = spoolman, catalog, folder, state_path
         self.per_spool, self.version = per_spool, version
         self.delete_live, self.rename_live = delete_live, rename_live
         self.session, self.in_memory = session, in_memory  # this OrcaSlicer, and a preset as it has it loaded
+
+    def loaded_preset(self, name: str) -> dict | None:
+        return self.in_memory(name) if self.in_memory else None
+
+    def take_edits(self, entry: dict, saved: dict, fields: dict[str, dict], just_saved: bool) -> Edits:
+        # Read after the file: OrcaSlicer changes its memory before it writes.
+        in_memory = self.in_memory(entry["name"]) if self.in_memory else saved
+        profile = self.profile(entry.get("parent"))
+        return take_edits(entry, saved, in_memory, profile, fields, self.session, just_saved)
 
     def state(self) -> dict:
         return read_own_json(self.state_path) or {}
@@ -139,13 +148,14 @@ class Syncer:
         replaced = adopt_stray_presets(self.folder)
         targets = targets_for(spools, self.per_spool, self.catalog.names())
         # Before the files are read: what is saved after this is an edit the next sync finds.
-        memory = {t.key: self.in_memory(state.get(t.key, {}).get("name") or t.name) for t in targets}
+        memory = {t.key: self.loaded_preset(state.get(t.key, {}).get("name") or t.name) for t in targets}
 
         # Edits saved in OrcaSlicer go to Spoolman first, so every preset sharing those settings
         # (other spools, other filaments with the same Orca: Profile) is built with them below.
         pushed: dict[int, dict] = {}
         pushed_by: dict[tuple[int, str], str] = {}
         found: dict[str, tuple[dict | None, list[str]]] = {}
+        unsaved = False
         for target in targets:
             known = state.get(target.key, {})
             if not known.get("name") or known.get("removed"):
@@ -160,8 +170,9 @@ class Syncer:
             found[target.key] = (saved, edits_in(saved, known.get("built")))
             if not saved:
                 continue
-            profile = self.profile(known.get("parent"))
-            edits = take_edits(known, saved, profile, fields, self.session, just_saved=False)
+            edits = self.take_edits(known, saved, fields, just_saved=False)
+            if edits != Edits():
+                unsaved = True
             self.push(target.shares_with, known["name"], edits, report)
             for key, value in edits.extra.items():
                 for fid in target.shares_with:
@@ -172,6 +183,10 @@ class Syncer:
                             report.overruled.append(lost)
                     earlier[key] = value
                     pushed_by[fid, key] = known["name"]
+
+        # Values that wait for another printer leave the preset file below, so they are saved here first.
+        if unsaved:
+            self.save_state(state)
 
         new_state: dict[str, dict] = {}
         for target in targets:
@@ -285,7 +300,7 @@ class Syncer:
         state = self.state()
         for entry in state.values():
             name = entry.get("name", "")
-            in_memory = self.in_memory(name)
+            in_memory = self.loaded_preset(name)
             if in_memory:
                 opened(entry, in_memory, read_preset(preset_path(self.folder, name)) or {}, self.session)
         if state:
@@ -310,12 +325,11 @@ class Syncer:
         for key, entry in state.items():
             if entry.get("name") != name or entry.get("removed"):
                 continue
-            in_memory = self.in_memory(name) or {}
+            in_memory = self.loaded_preset(name) or {}
             saved = read_preset(preset_path(self.folder, name))
             if not saved:
                 return report
-            profile = self.profile(entry.get("parent"))
-            edits = take_edits(entry, saved, profile, self.spoolman.fields(), self.session, just_saved=True)
+            edits = self.take_edits(entry, saved, self.spoolman.fields(), just_saved=True)
             fids = entry.get("shares_with") or ([int(key)] if key.isdigit() else [])
             self.push(fids, name, edits, report)
             entry["built"] = {
