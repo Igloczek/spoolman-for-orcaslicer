@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "repo": "Igloczek/spoolman-for-orcaslicer",
+  "issue": 55,
+  "title": "With live renames (OrcaSlicer 2.6), renaming a spool's preset to the name another spool gives up in the same sync deletes the renamed preset's file until the next sync.",
+  "kind": "issue",
+  "reporter": "Igloczek",
+  "affectedUsers": [],
+  "owner": null,
+  "resolution": "fix",
+  "problem": "With live renames (OrcaSlicer 2.6), renaming a spool's preset to the name another spool gives up in the same sync deletes the renamed preset's file until the next sync.",
+  "acceptance": "A test that fails before the fix: when spool 1 takes the preset name spool 4 gives up in the same sync with live renames, both preset files exist after that sync.",
+  "items": [
+    {
+      "id": "original",
+      "summary": "With live renames (OrcaSlicer 2.6), renaming a spool's preset to the name another spool gives up in the same sync deletes the renamed preset's file until the next sync.",
+      "status": "open"
+    }
+  ],
+  "positions": [],
+  "flags": [],
+  "comments": [],
+  "closed": null,
+  "history": [
+    {
+      "at": "2026-12-25T08:32:34Z",
+      "by": "Chief of staff",
+      "action": "init"
+    }
+  ]
+}
