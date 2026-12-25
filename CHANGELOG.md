@@ -17,6 +17,7 @@ Flow ratio, pressure advance, nozzle temperature and retraction edited in OrcaSl
 
 - **Saving a preset no longer undoes a change made in Spoolman.** After a sync, OrcaSlicer 2.5 keeps the old value in memory until you restart it, and saving the preset wrote it back to Spoolman. The plugin now recognises the old value and puts the synced one back.
 - **Saving a preset no longer makes the next sync report it as updated** when nothing in it changed.
+- **A preset of your own stays yours when it replaces a plugin preset of the same name.** Saving it sent its settings to Spoolman.
 
 ## 0.2.4 - 2026-12-24
 

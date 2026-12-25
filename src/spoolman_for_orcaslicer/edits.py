@@ -146,7 +146,7 @@ def take_edits(
             in_file = own[key]["base"] if in_use else file[key]
             bases = {name: s["holds"].get(key, in_file) for name, s in sessions.items()}
             base = bases[session]
-            writers = [] if just_saved else bases.values()
+            writers = [] if just_saved else [b for name, b in bases.items() if name != REPLACED]
             record(key, now, wrote)
         own.pop(key, None)
         shared, value = shared_value(key, now, base, profile.get(key))

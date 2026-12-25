@@ -925,6 +925,96 @@ class VariantEdits(VariantsBase):
         self.orca.sync()
         self.assertFalse((self.files / f"{left}.json").exists())
 
+    def test_an_edit_goes_to_the_spool_whose_preset_was_saved(self):
+        """A sync that gives a spool another one's preset name broke off: the state has both."""
+
+        def filaments():
+            return [spool["filament"]["extra"].get("orca_" + FLOW) for spool in self.spoolman.data[1:]]
+
+        for write, sent in ((1, ["0.95", None]), (2, [None, "0.95"])):
+            with self.subTest(write=write):
+                self.tearDown()
+                self.setUp()
+                other = json.loads(json.dumps({**self.spoolman.data[1], "id": 9}))
+                other["filament"]["id"] = 7
+                self.spoolman.data[1]["archived"] = True
+                self.spoolman.data.append(other)
+                self.stop_sync(self.orca, write)
+                self.assertEqual(self.profile(self.edited)["filament_id"], f"SPOOLMAN_S{(4, 9)[write - 1]}")
+                self.orca.restart()
+                self.orca.edit(self.edited, FLOW, "0.95", 0)
+                self.orca.save(self.edited)
+                self.assertEqual(filaments(), sent)
+                self.orca.sync()
+                self.assertEqual(filaments(), sent)
+                if write == 2:
+                    self.assertEqual(self.profile(self.edited)[FLOW], ["0.95", *["0.98"] * 5])
+
+    def test_an_edit_missed_after_a_stopped_first_sync(self):
+        """The new preset's file is there, the state after it isn't."""
+        name = "SUNLU PLA Matte White · 100 g"
+        self.spoolman.data.append({**json.loads(json.dumps(self.spoolman.data[1])), "id": 9, "remaining_weight": 100})
+        self.stop_sync(self.orca, 2)
+        self.orca.restart()
+        self.orca.edit(name, FLOW, "0.95")
+        self.orca.memory[name]["filament_cost"] = ["33"]
+        self.orca.save(name, notify=False)
+        self.orca.sync()
+        self.assertEqual(self.in_spoolman(), "0.95")
+        self.assertEqual(self.profile(name)["filament_cost"], ["33"])
+
+    def test_the_users_own_preset_under_a_plugin_name(self):
+        """It is neither sent nor changed, also when it has a value the plugin has replaced."""
+        self.set_in_spoolman("0.93")
+        self.orca.sync()
+        for value in ("0.98", "0.95"):
+            for in_root in (False, True):
+                with self.subTest(value=value, in_root=in_root):
+                    self.orca.edit(self.edited, FLOW, value)
+                    mine = {**self.orca.memory[self.edited], "filament_id": "Pmine"}
+                    path = (self.profiles if in_root else self.files) / f"{self.edited}.json"
+                    path.write_text(json.dumps(mine), encoding="utf-8")
+                    before = path.read_bytes()
+                    self.orca.syncer().push_saved(self.edited)
+                    self.assertEqual((path.read_bytes(), self.spoolman.patches), (before, []))
+
+    def test_a_save_while_the_plugin_puts_an_old_value_right(self):
+        self.set_in_spoolman("0.93")
+        self.orca.sync()
+        self.orca.save(self.edited, notify=False)  # brings 0.98 back
+        syncer = self.orca.syncer()
+        save_state = syncer.save_state
+
+        def saved_meanwhile(state):
+            save_state(state)
+            self.orca.memory[self.edited]["filament_cost"] = ["33"]
+            self.orca.edit(self.edited, SPEED, "15")
+            self.orca.save(self.edited, notify=False)
+
+        syncer.save_state = saved_meanwhile
+        syncer.push_saved(self.edited)
+        self.assertEqual(self.profile(self.edited)["filament_cost"], ["33"])
+        self.assert_file(self.edited, "0.93")
+        self.orca.syncer().push_saved(self.edited)
+        self.assertEqual((self.in_spoolman(), self.in_spoolman(SPEED)), ("0.93", "15.0"))
+
+    def test_the_value_a_stopped_sync_replaces_is_no_other_window(self):
+        state = json.loads(self.state.read_text(encoding="utf-8"))
+        for entry in state.values():
+            del entry["sessions"][""]  # of the first sync, before this OrcaSlicer
+        self.state.write_text(json.dumps(state), encoding="utf-8")
+        self.orca.edit(self.edited, FLOW, "0.96")
+        self.orca.save(self.edited)
+        self.set_in_spoolman("0.98")
+        self.orca.sync()
+        self.set_in_spoolman("0.93")
+        with contextlib.suppress(OSError):
+            self.stop_sync(self.orca, 2, after=False, error=OSError("disk full"))
+        self.orca.edit(self.edited, FLOW, "0.98", 0)
+        self.orca.save(self.edited, notify=False)
+        self.assertEqual(self.orca.sync().unsure, [])
+        self.assertEqual(self.in_spoolman(), "0.98")
+
     def test_two_windows_save_within_a_second(self):
         """The first window's event finds what the second one wrote."""
         self.set_in_spoolman("0.93")

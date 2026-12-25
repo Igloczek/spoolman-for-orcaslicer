@@ -121,9 +121,14 @@ class Syncer:
         return take_edits(entry, saved, in_memory, profile, fields, self.session, just_saved)
 
     def state(self) -> dict:
-        """The sync state. A rename that broke off after OrcaSlicer had deleted the old preset is done."""
+        """The sync state. A rename that broke off after OrcaSlicer had deleted the old preset is done, and so
+        is a new preset whose file is there."""
         state = read_own_json(self.state_path) or {}
         for entry in state.values():
+            if "writing" in entry and not entry["built"]:
+                file = read_preset(preset_path(self.folder, entry["name"])) or {}
+                if file.get("filament_id") == entry["writing"]["filament_id"]:
+                    entry["built"] = entry.pop("writing")
             new = entry.get("renaming")
             if new and preset_path(self.folder, new).exists() and not preset_path(self.folder, entry["name"]).exists():
                 entry["name"] = new
@@ -361,13 +366,21 @@ class Syncer:
         """Write the settings of a preset just saved in OrcaSlicer to Spoolman."""
         report = Report()
         state = self.state()
-        for key, entry in state.items():
-            if entry.get("name") != name or entry.get("removed"):
-                continue
+        named = {k: e for k, e in state.items() if e.get("name") == name and not e.get("removed")}
+        if not named:
+            return report
+        path = preset_path(self.folder, name)
+        saved = read_preset(path)
+        if not saved or not is_ours(path):
+            return report
+        if len(named) > 1:  # a sync that gives the name to another spool broke off: whose file is it?
+            named = {
+                k: e
+                for k, e in named.items()
+                if saved["filament_id"] in [e.get(b, {}).get("filament_id") for b in ("built", "writing")]
+            }
+        for key, entry in named.items():
             in_memory = self.loaded_preset(name) or {}
-            saved = read_preset(preset_path(self.folder, name))
-            if not saved:
-                return report
             edits = self.take_edits(entry, saved, self.spoolman.fields(), just_saved=True)
             fids = entry.get("shares_with") or ([int(key)] if key.isdigit() else [])
             self.push(fids, name, edits, report)
@@ -388,8 +401,16 @@ class Syncer:
             }
             self.save_state(state)
             if edits.restored:
-                save_preset(preset_path(self.folder, name), {**saved, **edits.restored})
+                self.restore(path, saved, edits.restored)
         return report
+
+    @staticmethod
+    def restore(path: Path, saved: dict, values: dict) -> None:
+        """Put these settings right in the file as it is now: OrcaSlicer may have saved it again since it was
+        read (`saved`), and what has changed since stays."""
+        now = read_preset(path)
+        if now and is_ours(path):
+            save_preset(path, {**now, **{k: v for k, v in values.items() if equal(k, now.get(k), saved[k])}})
 
 
 def take_over_storage(old: Path, new: Path) -> None:
