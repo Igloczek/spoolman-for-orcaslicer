@@ -14,8 +14,21 @@
     {
       "id": "original",
       "summary": "A new spool can get the preset name an older spool still has from when it held more grams; both share one preset and one of them is missing from the filament list.",
-      "status": "open",
-      "commit": "d81a2ab601ec0ed1ea8db3bbed2d99715bd349d6"
+      "status": "test-passing",
+      "commit": "d81a2ab601ec0ed1ea8db3bbed2d99715bd349d6",
+      "evidence": {
+        "at": "2026-12-25T17:46:42Z",
+        "by": "Chief of staff",
+        "test": "tests.test_sync.SpoolProfiles.test_a_new_spool_does_not_take_the_outdated_name_of_another"
+      },
+      "log": [
+        {
+          "status": "test-passing",
+          "at": "2026-12-25T17:46:42Z",
+          "by": "Chief of staff",
+          "test": "tests.test_sync.SpoolProfiles.test_a_new_spool_does_not_take_the_outdated_name_of_another"
+        }
+      ]
     }
   ],
   "positions": [],
@@ -37,6 +50,11 @@
       "at": "2026-12-25T17:46:39Z",
       "by": "Chief of staff",
       "action": "item commit original"
+    },
+    {
+      "at": "2026-12-25T17:46:42Z",
+      "by": "Chief of staff",
+      "action": "item set original"
     }
   ],
   "own": {
