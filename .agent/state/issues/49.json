@@ -14,7 +14,8 @@
     {
       "id": "original",
       "summary": "A change made in Spoolman between the plugin's read and its write is overwritten, also in another field.",
-      "status": "open"
+      "status": "open",
+      "commit": "0050455f6669bc901b3abb57c80d62e07ce6ad50"
     }
   ],
   "positions": [],
@@ -31,6 +32,11 @@
       "at": "2026-12-24T20:32:38Z",
       "by": "Chief of staff",
       "action": "our own issue (Found by agents in the review of #37 (https://github.com/Igloczek/spoolman-for-orcaslicer/pull/37#pullrequestreview-6500771475) and reproduced in 0.2.4 by the build thread; no user reported it.)"
+    },
+    {
+      "at": "2026-12-25T22:39:52Z",
+      "by": "Chief of staff",
+      "action": "item commit original"
     }
   ],
   "own": {
