@@ -55,6 +55,7 @@ class Report:
     fields_added: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
     loaded: list[str] = field(default_factory=list)  # applied to the running OrcaSlicer already
+    postponed: list[str] = field(default_factory=list)  # saved in OrcaSlicer while the sync ran
     stale: int = 0  # presets whose name changed in Spoolman but that couldn't be renamed now
     note: str = ""
 
@@ -83,6 +84,7 @@ class Report:
                 ("Saved to Spoolman", self.pushed),
                 *self.unsent,
                 ("Replaced by another preset's value for the same filament", self.overruled),
+                ("Not updated, as you saved it during the sync; sync again", self.postponed),
                 ("New Spoolman fields", self.fields_added),
                 ("Errors", self.errors),
             )
@@ -433,7 +435,7 @@ class Syncer:
                 if key not in keys and "name" in replaced_entry and preset_id(replaced_entry) == target.filament_id:
                     unwritten[key] = {"name": replaced_entry["name"], "removed": True}
             unwritten[target.key] = {
-                **before_writing(entry, preset, there),
+                **before_writing(entry, preset, saved or there),
                 "name": old_name if rename else name,
                 "parent": parent,
                 "built": known.get("built") or {},
@@ -473,6 +475,7 @@ class Syncer:
             )
             if saved_again(old_path, there, saved):
                 new_state[target.key] = unwritten[target.key]  # the next sync takes the edit
+                report.postponed.append(old_name or name)
                 continue
             renamed = False
             if rename:
@@ -488,6 +491,7 @@ class Syncer:
                     report.stale += 1
                     if saved_again(old_path, there, saved):  # unsaved edits can be why the rename failed
                         new_state[target.key] = unwritten[target.key]
+                        report.postponed.append(old_name)
                         continue
                     name, path = old_name, old_path
                     built, parent, preset = build(name, saved, edits)

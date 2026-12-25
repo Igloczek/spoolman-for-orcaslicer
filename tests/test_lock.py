@@ -43,15 +43,17 @@ class Lock(unittest.TestCase):
                     cwd=root,
                 )
                 self.assertEqual(window.stdout.readline().strip(), b"held")
-                entered = threading.Event()
+                waits, entered = threading.Event(), threading.Event()
 
-                def enter(entered=entered):
-                    with one_window(self.path, self.fail):
+                def enter(waits=waits, entered=entered):
+                    with one_window(self.path, waits.set):
                         entered.set()
 
                 thread = threading.Thread(target=enter)
-                thread.start()
-                self.assertFalse(entered.wait(0.4))
+                with mock.patch.object(sys.modules[one_window.__module__], "LONG_WAIT_SECONDS", 0.05):
+                    thread.start()
+                    self.assertTrue(waits.wait(10))
+                self.assertFalse(entered.is_set())
                 window.stdin.close() if end == "done" else window.kill()
                 self.assertTrue(entered.wait(10))
                 thread.join()

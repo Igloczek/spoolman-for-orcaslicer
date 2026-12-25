@@ -6,6 +6,7 @@ was changed: every other setting comes back as it was, but as a list.
 
 import contextlib
 import copy
+import itertools
 import json
 import os
 import random
@@ -928,18 +929,28 @@ class VariantEdits(VariantsBase):
         self.assertFalse((self.files / f"{left}.json").exists())
 
     def meanwhile(self, act, other_window):
-        """`act` reads the state and then waits for Spoolman; `other_window` starts at that moment."""
+        """`act` reads the state and then waits for Spoolman; `other_window` starts at that moment, and has to
+        wait for `act`."""
         thread, fields = threading.Thread(target=other_window), self.spoolman.fields
+        module, waits = sys.modules[one_window.__module__], threading.Event()
+        try_lock = module.try_lock
+
+        def noting_waits(file):
+            locked = try_lock(file)
+            if not locked:
+                waits.set()
+            return locked
 
         def slow():
             self.spoolman.fields = fields
             thread.start()
-            thread.join(0.5)  # it finishes before `act` goes on, unless it has to wait for it
+            self.assertTrue(waits.wait(10), "the other window didn't wait")
             return fields()
 
         self.spoolman.fields = slow
-        act()
-        thread.join()
+        with mock.patch.object(module, "try_lock", noting_waits):
+            act()
+            thread.join()
 
     def test_two_windows_at_once_keep_the_values_that_wait_for_a_printer(self):
         """The printer of the other window has one flow ratio, so the values per variant are in the state only."""
@@ -1000,6 +1011,36 @@ class VariantEdits(VariantsBase):
                         self.assert_file(name, "0.95")
                         self.assert_file(name, "17", SPEED)
                     self.assertFalse(self.syncer().sync().changed)
+
+    def test_an_edit_saved_while_a_sync_runs_is_kept_also_when_another_window_syncs_next(self):
+        """That window doesn't have the edit, so it can't tell what was changed: it names it."""
+        for step in ("take_edits", "save_state"):
+            for key, restart in itertools.product((FLOW, SPEED), (False, True)):
+                with self.subTest(step=step, key=key, restart=restart):
+                    self.tearDown()
+                    self.setUp()
+                    other = OrcaSlicer(self)
+                    self.set_in_spoolman("17", SPEED)
+                    syncer = self.orca.syncer()
+                    original = getattr(syncer, step)
+
+                    def then_saved(first, *args, original=original, syncer=syncer, step=step, key=key, **kwargs):
+                        result = original(first, *args, **kwargs)
+                        if first.get("name", self.edited) == self.edited:
+                            setattr(syncer, step, original)
+                            self.orca.edit(self.edited, key, "0.95")
+                            self.orca.save(self.edited, notify=False)
+                        return result
+
+                    setattr(syncer, step, then_saved)
+                    first_report = syncer.sync()
+                    if restart:
+                        self.orca.restart()
+                    self.assertEqual(first_report.postponed, [self.edited])
+                    self.assertIn("sync again", first_report.summary())
+                    report = (self.orca if restart else other).sync()
+                    self.assert_file(self.edited, "0.95", key)
+                    self.assertEqual(len(report.pushed if restart else report.unsure), 1, report)
 
     def test_an_edit_saved_during_a_rename_that_fails_is_kept(self):
         self.spoolman.data[1]["remaining_weight"] = 250.0
