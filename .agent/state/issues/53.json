@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "repo": "Igloczek/spoolman-for-orcaslicer",
+  "issue": 53,
+  "title": "With two OrcaSlicer windows open, one window can write back an older copy of the sync state and drop what the other has just recorded.",
+  "kind": "issue",
+  "reporter": "Igloczek",
+  "affectedUsers": [],
+  "owner": null,
+  "resolution": "fix",
+  "problem": "With two OrcaSlicer windows open, one window can write back an older copy of the sync state and drop what the other has just recorded.",
+  "acceptance": "A test that fails before the fix: when another window records something between this window's read and write of the sync state, both records are in the state afterwards.",
+  "items": [
+    {
+      "id": "original",
+      "summary": "With two OrcaSlicer windows open, one window can write back an older copy of the sync state and drop what the other has just recorded.",
+      "status": "open"
+    }
+  ],
+  "positions": [],
+  "flags": [],
+  "comments": [],
+  "closed": null,
+  "history": [
+    {
+      "at": "2026-12-25T00:55:22Z",
+      "by": "Chief of staff",
+      "action": "init"
+    }
+  ]
+}
