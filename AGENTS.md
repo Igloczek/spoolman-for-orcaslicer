@@ -43,6 +43,7 @@ Changing any of this goes through the playbook's council; breaking it is the mai
 - Presets the user made are never touched: only files the plugin wrote (`is_ours`) change. Orca cloud sync must not see a plugin preset as deleted elsewhere.
 - Only the `SYNCED` keys are read from Spoolman, so whoever can edit Spoolman can't put G-code into every print.
 - A failed sync or booking never blocks slicing or an export; one clear message.
+- OrcaSlicer 2.6 comes first: no workarounds or fixes only 2.5 needs (maintainer, 2026-12-25).
 - Features that need OrcaSlicer 2.6 (live updates) degrade quietly on 2.5.
 - Spoolman up to 0.25 replaces a filament's `extra` on PATCH, 0.26 and newer merge it and clear a key only on `null`. Send the newer ones only what changed; for older or unknown ones: read, merge, write, then check the answer.
 - Security review (sweep and maintenance): `spoolman.py` contacts only the configured address (no redirects, no other hosts); messages and logs show it through `redact_url`, so `user:password` never reaches a log.
