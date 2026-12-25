@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import http.client
 import json
+import re
 import urllib.parse
 from typing import Any
 
@@ -90,6 +91,7 @@ class Spoolman:
         self.url = normalize_url(url)
         self.shown_url = redact_url(self.url)
         self.timeout = timeout
+        self.version: tuple[int, int] | None = None  # (0, 0): couldn't be read
 
     def request(self, method: str, path: str, body: Any = None) -> Any:
         parts = split_address(self.url + path)
@@ -212,14 +214,29 @@ class Spoolman:
         """Book filament used to a spool."""
         self.request("PUT", f"/api/v1/spool/{int(spool_id)}/use", {"use_weight": round(float(grams), 2)})
 
+    def merges_extra(self) -> bool:
+        """Whether this Spoolman is known to be 0.26 or newer."""
+        if self.version is None:
+            try:
+                info = self.request("GET", "/api/v1/info")
+            except SpoolmanError:
+                info = None
+            text = info.get("version") if isinstance(info, dict) else None
+            numbers = re.match(r"(\d{1,4})\.(\d{1,4})\.", text) if isinstance(text, str) else None
+            self.version = (int(numbers[1]), int(numbers[2])) if numbers else (0, 0)
+        return self.version >= (0, 26)
+
     def set_filament_extra(self, filament_id: int, extra: dict[str, str | None]) -> None:
         """Set extra fields of a filament; None clears one. The others are kept.
 
-        Spoolman up to 0.25 replaces a filament's whole `extra` on PATCH, so the patch carries
-        every field: the current ones with these changes applied. Newer releases merge it: a field
-        left out stays, and null clears it, which the older ones refuse. The answer tells them apart.
+        Spoolman 0.26 and newer merges them: a field left out stays, null clears one. Older releases replace
+        the whole `extra` and refuse null, so the patch carries every field: the current ones with these
+        changes applied. The answer tells whether a field was cleared, also when the version couldn't be read.
         """
         path = f"/api/v1/filament/{int(filament_id)}"
+        if self.merges_extra():
+            self.request("PATCH", path, {"extra": extra})
+            return
         filament = self.request("GET", path)
         if not isinstance(filament, dict) or not isinstance(filament.get("extra"), dict):
             raise self.unexpected("GET", path)  # patching now would drop the fields it didn't give

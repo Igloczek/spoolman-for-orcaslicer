@@ -210,7 +210,38 @@ class HostileAnswers(unittest.TestCase):
             with self.subTest(body=body), RawServer(json_answer(body)) as server:
                 with self.assertRaisesRegex(SpoolmanError, "unexpected answer"):
                     Spoolman(f"http://127.0.0.1:{server.port}").set_filament_extra(1, {"orca_x": "1"})
-                self.assertEqual(len(server.requests), 1)  # no PATCH
+                self.assertEqual([r.split()[0] for r in server.requests], ["GET", "GET"])  # version, filament, no PATCH
+
+    def test_merging_is_known_from_the_version(self):
+        for version, merges in (
+            ("0.23.1", False),
+            ("0.25.0", False),
+            ("0.26.0", True),
+            ("0.27.1", True),
+            ("1.0.0", True),
+        ):
+            with self.subTest(version=version):
+                self.assertEqual(
+                    self.call(json_answer(b'{"version": "%s"}' % version.encode()), "merges_extra"), merges
+                )
+        for answer in (
+            b"",
+            b"[]",
+            b"{}",
+            b'{"version": 1}',
+            b'{"version": "dev"}',
+            b'{"version": "%s.1.0"}' % (b"9" * 5000),
+            b"<html>",
+        ):
+            with self.subTest(answer=answer):
+                self.assertFalse(self.call(json_answer(answer), "merges_extra"))
+
+    def test_the_version_is_asked_once(self):
+        with RawServer(json_answer(b'{"version": "0.27.1"}')) as server:
+            spoolman = Spoolman(f"http://127.0.0.1:{server.port}")
+            for _ in range(2):
+                spoolman.set_filament_extra(1, {"orca_x": "1"})
+            self.assertEqual([r.split()[0] for r in server.requests], ["GET", "PATCH", "PATCH"])
 
     def test_numbers_no_weight_can_be_are_no_value(self):
         for number in (b"NaN", b"Infinity", b"-Infinity", b"1e999", b"9" * 400, b"9" * 5000):
