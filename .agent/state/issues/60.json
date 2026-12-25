@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "repo": "Igloczek/spoolman-for-orcaslicer",
+  "issue": 60,
+  "title": "Two exports at the same moment in two OrcaSlicer windows can lose the record that one was booked, so exporting that G-code again books it twice (booking by the slicer's estimate).",
+  "kind": "issue",
+  "reporter": "Igloczek",
+  "affectedUsers": [],
+  "owner": null,
+  "resolution": "fix",
+  "problem": "Two exports at the same moment in two OrcaSlicer windows can lose the record that one was booked, so exporting that G-code again books it twice (booking by the slicer's estimate).",
+  "acceptance": "A test that fails before the fix: window B books while window A is booking; afterwards both G-codes are on record and exporting either again books nothing.",
+  "items": [
+    {
+      "id": "original",
+      "summary": "Two exports at the same moment in two OrcaSlicer windows can lose the record that one was booked, so exporting that G-code again books it twice (booking by the slicer's estimate).",
+      "status": "open"
+    }
+  ],
+  "positions": [],
+  "flags": [],
+  "comments": [],
+  "closed": null,
+  "history": [
+    {
+      "at": "2026-12-25T11:35:00Z",
+      "by": "Chief of staff",
+      "action": "init"
+    }
+  ]
+}
