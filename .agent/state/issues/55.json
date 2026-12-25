@@ -17,7 +17,8 @@
     {
       "id": "original",
       "summary": "With live renames (OrcaSlicer 2.6), renaming a spool's preset to the name another spool gives up in the same sync deletes the renamed preset's file until the next sync.",
-      "status": "open"
+      "status": "open",
+      "commit": "d81a2ab601ec0ed1ea8db3bbed2d99715bd349d6"
     },
     {
       "id": "wrong-slot",
@@ -61,6 +62,11 @@
       "at": "2026-12-25T11:39:45Z",
       "by": "workflow:6b2b7001afa7eb4bcc9ab299ef8372cd/agent",
       "action": "item add wrong-slot"
+    },
+    {
+      "at": "2026-12-25T17:46:45Z",
+      "by": "Chief of staff",
+      "action": "item commit original"
     }
   ],
   "own": {
