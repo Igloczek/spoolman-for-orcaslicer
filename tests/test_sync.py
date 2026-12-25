@@ -836,17 +836,20 @@ class SpoolProfiles(Base):
 
     def test_an_archived_spools_preset_goes_also_when_a_name_differs_only_in_case(self):
         self.left_by_0_2_4("JAYO PLA+ BLACK · 550 g", "SPOOLMAN_S21")
+        if len(self.presets()) == 3:
+            self.skipTest("names in another case are one file here")
         self.add_black(21, 550.0, fid=9, name="BLACK")
         self.spoolman.data[0]["archived"] = True
         self.assertEqual(self.syncer().sync().removed, ["JAYO PLA+ Black · 550 g"])
         self.assertEqual(self.presets()["JAYO PLA+ BLACK · 550 g"], "SPOOLMAN_S21")
 
     def test_one_file_under_two_names_stays_with_its_spool(self):
-        """As on Windows, where names in another case are one file."""
-        self.left_by_0_2_4("JAYO PLA+ BLACK · 550 g", "SPOOLMAN_S21")
-        other = self.files / "JAYO PLA+ BLACK · 550 g.json"
-        other.unlink()
-        os.link(self.files / "JAYO PLA+ Black · 550 g.json", other)
+        """As on Windows and macOS, where names in another case are one file."""
+        self.left_by_0_2_4("JAYO PLA+ BLACK · 550 g", "SPOOLMAN_S4")
+        one, other = (self.files / f"JAYO PLA+ {name} · 550 g.json" for name in ("Black", "BLACK"))
+        if not one.samefile(other):
+            other.unlink()
+            os.link(one, other)
         self.assertEqual(self.syncer().sync().removed, [])
         self.assertEqual(self.presets()["JAYO PLA+ Black · 550 g"], "SPOOLMAN_S4")
 
@@ -1326,7 +1329,7 @@ class Encoding(SpoolProfiles):
         info = read_info(path)
         self.assertEqual(info["setting_id"], "A1")
         write_info(path, info)
-        self.assertIn(b"user_id = \xb7\n", path.read_bytes())
+        self.assertIn(b"user_id = \xb7", path.read_bytes().splitlines())
 
     def test_in_the_c_locale_0_2_1_wrote_utf8(self):
         # The Linux AppImage sets LC_ALL=C, and Python turns its UTF-8 mode on for that.
