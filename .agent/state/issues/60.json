@@ -14,7 +14,8 @@
     {
       "id": "original",
       "summary": "Two exports at the same moment in two OrcaSlicer windows can lose the record that one was booked, so exporting that G-code again books it twice (booking by the slicer's estimate).",
-      "status": "open"
+      "status": "open",
+      "commit": "0050455f6669bc901b3abb57c80d62e07ce6ad50"
     }
   ],
   "positions": [],
@@ -31,6 +32,11 @@
       "at": "2026-12-25T11:35:03Z",
       "by": "Chief of staff",
       "action": "our own issue (Found by agents in the review of the fix for #53 (https://github.com/Igloczek/spoolman-for-orcaslicer/issues/53), reproduced in 0.2.4; no user reported it.)"
+    },
+    {
+      "at": "2026-12-25T22:39:46Z",
+      "by": "Chief of staff",
+      "action": "item commit original"
     }
   ],
   "own": {
