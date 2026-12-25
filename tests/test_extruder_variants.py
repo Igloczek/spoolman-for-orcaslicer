@@ -911,6 +911,20 @@ class VariantEdits(VariantsBase):
             with self.subTest(moved=moved):
                 self.for_each_stop(lambda write, after, moved=moved: check(write, after, moved))
 
+    def test_the_preset_left_by_a_stopped_rename_is_no_spool(self):
+        """Two syncs in a row broke off, then the user saves it."""
+        self.spoolman.data[1]["remaining_weight"] = 250.0
+        for _ in range(2):
+            self.stop_sync(self.orca, 2, rename_live=lambda *_: True, live=True)
+            self.orca.restart()
+            self.set_in_spoolman("0.93")
+        left = "SUNLU PLA Matte White · 250 g"
+        self.orca.edit(left, FLOW, "0.95")
+        self.assertFalse(self.orca.save(left).staying)
+        self.assertEqual(self.spoolman.patches, [])
+        self.orca.sync()
+        self.assertFalse((self.files / f"{left}.json").exists())
+
     def test_two_windows_save_within_a_second(self):
         """The first window's event finds what the second one wrote."""
         self.set_in_spoolman("0.93")

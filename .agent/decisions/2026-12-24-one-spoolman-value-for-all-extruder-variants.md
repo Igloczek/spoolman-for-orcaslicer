@@ -22,6 +22,10 @@ The edited preset keeps its own list until Spoolman holds another value than the
 
 **Known gap, accepted:** two windows save the same preset within the second before the plugin looks, and the first overwrites the second's edit. If the value then changes in Spoolman and the first window syncs, the second window's next save sends its edit late, over the newer value. It is a real edit, not an old value.
 
+**Known gap, accepted:** while another window saves the same preset, two quick saves in one window (0.95, then back to 0.93) before the plugin has seen the first can leave 0.95 in the preset file. Spoolman stays correct. That window still shows 0.93, and saving 0.93 there again doesn't help: it is taken for old memory. The way out: save another value first and then 0.93, or restart that window and set 0.93. The only notice is the other window's, that the setting stays in this preset.
+
+**Known gap, accepted:** a sync that stops after it has sent an edit and before its first save of the state sends that edit again next time, over a value entered in Spoolman since. For as long as the state file can't be saved (a full disk, a locked or read-only file), every sync does so: a newer value entered in Spoolman doesn't last. Each sync shows the error and lists the edit under "Saved to Spoolman".
+
 **Known gap, accepted:** a list that waits in the state for another printer is lost when 0.2.4 or older syncs in between: it drops what it doesn't know from the state. 0.2.4 itself keeps such a list in the preset, also where it doesn't fit. The way out, in the changelog: select the printer the list is for and sync before going back. It works for one number of nozzle types only: the other lists wait again.
 
 **To check with OrcaSlicer 2.6,** which loads presets live: two windows opened together at the first run after the update.

@@ -161,7 +161,7 @@ class Syncer:
         # A rename that broke off earlier: the old preset stays, the new one is removed below.
         for entry in [e for e in state.values() if "renaming" in e]:
             new = entry.pop("renaming")
-            state[f"renaming:{new}"] = {"name": new}
+            state[f"renaming:{new}"] = {"name": new, "removed": True}
         spools = self.spoolman.spools()
         fields = self.spoolman.fields()
         report.fields_added = self.spoolman.add_missing_fields(fields)
