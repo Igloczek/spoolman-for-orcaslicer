@@ -80,20 +80,36 @@ def filament_preset_name(group: list[dict]) -> str:
     return safe_name(name) or "Filament"
 
 
-def unique_names(targets: list[Target], taken: set[str] = frozenset()) -> list[Target]:
+def with_id(target: Target) -> str:
+    """Its name with the Spoolman id: 'JAYO PLA+ Grey #19 · 1100 g'."""
+    tag = "#" + target.filament_id[len(ID_PREFIX) :].lstrip("S")
+    return target.name.replace(" · ", f" {tag} · ", 1) if " · " in target.name else f"{target.name} {tag}"
+
+
+def unique_names(
+    targets: list[Target],
+    taken: set[str] = frozenset(),
+    own: dict[str, str] | None = None,
+    going: set[str] = frozenset(),
+) -> list[Target]:
     """OrcaSlicer knows presets by name only. Names that two presets would share (two spools of one
-    filament with the same grams left), or that a system preset already has (`taken`), get the
-    Spoolman id: 'JAYO PLA+ Grey #19 · 1100 g'."""
-    count: dict[str, int] = {}
+    filament with the same grams left), or that another one has, get the Spoolman id. Another one is a
+    system preset (`taken`) or one that stays (`own`: key -> name), which may still have a name from when
+    its spool held more, also when it gets another name in this sync. A name whose preset goes (`going`)
+    can pass to a new preset, but not to a renamed one: OrcaSlicer moves the filament slots with a rename."""
+    own = own or {}
+    wanted = [target.name.lower() for target in targets]
+    holders = {name.lower(): "" for name in taken} | {name.lower(): key for key, name in own.items()}
     for target in targets:
-        count[target.name.lower()] = count.get(target.name.lower(), 0) + 1
-    taken_lower = {t.lower() for t in taken}
-    for target in targets:
-        if count[target.name.lower()] > 1 or target.name.lower() in taken_lower:
-            tag = "#" + target.filament_id[len(ID_PREFIX) :].lstrip("S")
-            target.name = (
-                target.name.replace(" · ", f" {tag} · ", 1) if " · " in target.name else f"{target.name} {tag}"
-            )
+        if wanted.count(target.name.lower()) > 1:
+            target.name = with_id(target)
+        # On Windows a name in another case is the same file, and removing the old preset would delete the new one.
+        blocked = {name.lower() for name in going if target.key in own or name != target.name}
+        while target.name.lower() in blocked or holders.get(target.name.lower(), target.key) != target.key:
+            target.name = with_id(target)
+        holders[target.name.lower()] = target.key
+        if own.get(target.key, "").lower() == target.name.lower():
+            target.name = own[target.key]
     return targets
 
 
@@ -132,11 +148,8 @@ def recipients(key: str, meant_for: dict[str, str | None], spools: list[dict]) -
     return [int(f["id"]) for f in groups.get(key, [])]
 
 
-def targets_for(spools: list[dict], per_spool: bool, taken: set[str] = frozenset()) -> list[Target]:
-    return unique_names(_targets(spools, per_spool), taken)
-
-
-def _targets(spools: list[dict], per_spool: bool) -> list[Target]:
+def targets_for(spools: list[dict], per_spool: bool) -> list[Target]:
+    """The presets to keep, with the names they would have on their own (see unique_names)."""
     filaments: dict[int, dict] = {}
     for spool in spools:
         filament = spool.get("filament") or {}

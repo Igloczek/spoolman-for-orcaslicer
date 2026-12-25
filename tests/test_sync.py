@@ -636,7 +636,7 @@ class SpoolProfiles(Base):
 
     def test_archived_spool_or_one_without_filament_gets_no_preset(self):
         spools = [{"id": 1, "archived": True, "filament": {"id": 7}}, {"id": 2, "filament": {}}, {"id": 3}]
-        self.assertEqual(targets_for(spools, True, set()), [])
+        self.assertEqual(targets_for(spools, True), [])
 
     def test_system_preset_name_is_not_taken(self):
         targets = unique_names([Target("3", "Generic PLA", "SPOOLMAN_3", {}, [])], {"Generic PLA"})
@@ -691,6 +691,175 @@ class SpoolProfiles(Base):
         self.assertEqual(sorted(presets.values()), ["SPOOLMAN_S18", "SPOOLMAN_S21", "SPOOLMAN_S4", "SPOOLMAN_S7"])
         self.assertFalse(self.syncer().sync().changed)
         self.assertEqual(self.presets(), presets)
+
+    def add_black(self, sid, grams, fid=4, name="Black"):
+        black = {**copy.deepcopy(self.spoolman.data[0]), "id": sid, "remaining_weight": grams}
+        black["filament"].update(id=fid, name=name)
+        self.spoolman.data.append(black)
+        return black
+
+    def live(self, slot, refuse=()):
+        """A sync in an OrcaSlicer that follows renames, with preset `slot` in its filament slot."""
+
+        def rename(old, new):
+            if new in refuse:
+                return False
+            loaded[new] = self.presets()[new]
+            if slots["1"] == old:
+                slots["1"] = new
+            (self.files / f"{old}.json").unlink()
+            del loaded[old]
+            return True
+
+        loaded, slots = self.presets(), {"1": slot}
+        syncer = self.syncer()
+        syncer.rename_live = rename
+        syncer.sync(live=True)
+        self.assertEqual(loaded[slots["1"]], self.presets()[slots["1"]])
+        return slots["1"], loaded[slots["1"]]
+
+    def test_a_live_rename_to_a_name_given_up_in_the_same_sync(self):
+        """The slot stays with its spool, and both presets are there after each sync (#55)."""
+        for first, second in ((550.0, 400.0), (550.0, 1000.0)):  # a chain and a swap
+            with self.subTest(second=second):
+                self.tearDown()
+                self.setUp()
+                self.spoolman.data = self.spoolman.data[:1]
+                self.spoolman.data[0]["remaining_weight"] = 1000.0
+                other = self.add_black(21, 550.0)
+                self.syncer().sync()
+                self.spoolman.data[0]["remaining_weight"], other["remaining_weight"] = first, second
+                slot, spool_id = self.live("JAYO PLA+ Black · 1000 g")
+                self.assertEqual((slot, spool_id), ("JAYO PLA+ Black #4 · 550 g", "SPOOLMAN_S4"))
+                self.assertEqual(sorted(self.presets().values()), ["SPOOLMAN_S21", "SPOOLMAN_S4"])
+                slot, spool_id = self.live(slot)
+                self.assertEqual((slot, spool_id), ("JAYO PLA+ Black · 550 g", "SPOOLMAN_S4"))
+                expected = {
+                    "JAYO PLA+ Black · 550 g": "SPOOLMAN_S4",
+                    f"JAYO PLA+ Black · {second:.0f} g": "SPOOLMAN_S21",
+                }
+                self.assertEqual(self.presets(), expected)
+
+    def test_a_refused_rename_in_a_chain(self):
+        self.spoolman.data = self.spoolman.data[:1]
+        self.spoolman.data[0]["remaining_weight"] = 1000.0
+        other = self.add_black(21, 550.0)
+        self.syncer().sync()
+        self.spoolman.data[0]["remaining_weight"], other["remaining_weight"] = 550.0, 400.0
+        self.live("JAYO PLA+ Black · 1000 g", refuse=("JAYO PLA+ Black · 400 g",))
+        self.assertEqual(
+            self.presets(), {"JAYO PLA+ Black #4 · 550 g": "SPOOLMAN_S4", "JAYO PLA+ Black · 550 g": "SPOOLMAN_S21"}
+        )
+
+    def test_a_renamed_spool_does_not_take_the_name_of_an_archived_one(self):
+        """The slot of the archived spool would hold another spool then."""
+        self.spoolman.data = self.spoolman.data[:1]
+        self.spoolman.data[0]["remaining_weight"] = 1000.0
+        self.add_black(21, 550.0)
+        self.syncer().sync()
+        self.spoolman.data[0]["remaining_weight"], self.spoolman.data[1]["archived"] = 550.0, True
+        self.assertEqual(self.live("JAYO PLA+ Black · 1000 g")[0], "JAYO PLA+ Black #4 · 550 g")
+        self.assertEqual(self.presets(), {"JAYO PLA+ Black #4 · 550 g": "SPOOLMAN_S4"})
+
+    def test_a_new_spool_takes_the_name_of_one_archived_in_the_same_sync(self):
+        self.syncer().sync()
+        self.spoolman.data[0]["archived"] = True
+        self.add_black(21, 550.0)["archived"] = False
+        self.syncer().sync()
+        self.assertEqual(self.presets()["JAYO PLA+ Black · 550 g"], "SPOOLMAN_S21")
+
+    def test_the_new_name_stays_when_the_older_spool_goes(self):
+        self.syncer().sync()
+        self.spoolman.data[0]["remaining_weight"] = 400.0
+        self.add_black(21, 550.0)
+        self.syncer().sync()
+        self.assertEqual(self.presets()["JAYO PLA+ Black #21 · 550 g"], "SPOOLMAN_S21")
+        self.spoolman.data[0]["archived"] = True
+        for _ in range(2):
+            self.syncer().sync()
+            self.assertEqual(self.presets()["JAYO PLA+ Black #21 · 550 g"], "SPOOLMAN_S21")
+            self.assertEqual(len(self.presets()), 3)
+
+    def test_the_older_spool_keeps_a_shared_preset_its_file_is_about(self):
+        """OrcaSlicer still had it loaded and saved it last."""
+        self.syncer().sync()
+        self.spoolman.data[0]["remaining_weight"] = 400.0
+        self.add_black(21, 550.0, fid=9)
+        state = json.loads(self.state.read_text(encoding="utf-8"))
+        newer = copy.deepcopy(state["spool:4"])
+        newer["built"]["filament_id"], newer["shares_with"] = "SPOOLMAN_S21", [9]
+        del newer["meant_for"]
+        state["spool:21"] = newer
+        self.state.write_text(json.dumps(state), encoding="utf-8")
+        self.syncer().sync()
+        presets = self.presets()
+        self.assertEqual(presets["JAYO PLA+ Black · 550 g"], "SPOOLMAN_S4")
+        self.assertEqual(presets["JAYO PLA+ Black #21 · 550 g"], "SPOOLMAN_S21")
+        self.assertFalse(self.syncer().sync().changed)
+
+    def test_a_name_in_another_case_or_cut_short(self):
+        for name, taker in (("Black", "BLACK"), ("x" * 90 + "A", "X" * 90 + "B")):
+            with self.subTest(name=name):
+                self.tearDown()
+                self.setUp()
+                self.spoolman.data = self.spoolman.data[:1]
+                self.spoolman.data[0]["filament"]["name"] = name
+                self.syncer().sync()
+                self.spoolman.data[0]["remaining_weight"] = 400.0
+                self.add_black(21, 550.0, fid=9, name=taker)
+                self.syncer().sync()
+                names = [n.lower() for n in self.presets()]
+                self.assertEqual((len(names), len(set(names))), (2, 2))
+                self.assertFalse(self.syncer().sync().changed)
+
+    def test_an_archived_spools_name_in_another_case(self):
+        """One file on Windows: the new preset would be deleted with the old one."""
+        self.syncer().sync()
+        self.spoolman.data[0]["archived"] = True
+        self.add_black(21, 550.0, fid=9, name="BLACK")["archived"] = False
+        self.syncer().sync()
+        self.assertEqual(self.presets()["JAYO PLA+ BLACK #21 · 550 g"], "SPOOLMAN_S21")
+
+    def test_a_filament_named_like_a_name_with_an_id(self):
+        targets = [
+            Target("4", "Black", "SPOOLMAN_4", {}, []),
+            Target("5", "Black #9", "SPOOLMAN_5", {}, []),
+            Target("9", "Black", "SPOOLMAN_9", {}, []),
+        ]
+        names = [t.name for t in unique_names(targets, own={"4": "Black", "5": "Black #9"})]
+        self.assertEqual(len(set(names)), 3)
+        self.assertEqual(names[1], "Black #9")
+
+    def test_a_missing_file_whose_name_another_spool_wants(self):
+        self.spoolman.data[0]["remaining_weight"] = 1000.0
+        other = self.add_black(21, 550.0)
+        self.syncer().sync()
+        (self.files / "JAYO PLA+ Black · 550 g.json").unlink()
+        (self.files / "JAYO PLA+ Black · 1000 g.json").unlink()
+        self.spoolman.data[0]["remaining_weight"], other["remaining_weight"] = 550.0, 400.0
+        self.syncer().sync()
+        self.assertEqual(len(self.presets()), 4)
+
+    def test_a_preset_with_an_id_in_its_name_joins_and_leaves_a_shared_profile(self):
+        def sync():
+            syncer = self.syncer()
+            syncer.per_spool = False
+            return syncer.sync()
+
+        self.spoolman.data = self.spoolman.data[:1]
+        self.spoolman.data[0]["filament"]["extra"] = {}
+        sync()
+        self.spoolman.data[0]["filament"]["name"] = "Jet Black"
+        black = self.add_black(21, 550.0, fid=9)
+        sync()
+        kept = self.presets()
+        self.assertEqual(kept, {"JAYO Black": "SPOOLMAN_4", "JAYO Black #9": "SPOOLMAN_9"})
+        black["filament"]["extra"] = {"orca_profile": '"JAYO Black"'}
+        self.assertFalse(sync().created)
+        self.assertEqual(self.presets(), kept)
+        black["filament"]["extra"] = {}
+        self.assertFalse(sync().created)
+        self.assertEqual(self.presets(), kept)
 
     def test_a_new_filament_does_not_take_the_outdated_name_of_another(self):
         """One preset per filament: filament 4 was renamed in Spoolman, and a new one has its old name."""

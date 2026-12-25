@@ -925,6 +925,70 @@ class VariantEdits(VariantsBase):
         self.orca.sync()
         self.assertFalse((self.files / f"{left}.json").exists())
 
+    def share_a_preset(self, filament_id):
+        """Up to 0.2.4 a new spool took the name another spool's preset still had. OrcaSlicer has spool 4 loaded."""
+        new = json.loads(json.dumps({**self.spoolman.data[1], "id": 9}))
+        new["filament"]["id"] = filament_id
+        self.spoolman.data.append(new)
+        self.spoolman.data[1]["remaining_weight"] = 100.0
+        with mock.patch.object(sys.modules[Syncer.__module__], "unique_names", lambda targets, *_: targets):
+            self.orca.sync()
+        state = json.loads(self.state.read_text(encoding="utf-8"))
+        for entry in state.values():
+            entry.pop("meant_for", None)
+        self.state.write_text(json.dumps(state), encoding="utf-8")
+        self.assertEqual([state[key]["name"] for key in ("spool:4", "spool:9")], [self.edited] * 2)
+        self.assertEqual(self.profile(self.edited)["filament_id"], "SPOOLMAN_S9")
+
+    def presets(self):
+        return {self.profile(p.stem)["filament_id"]: p.stem for p in self.files.glob("*.json")}
+
+    def test_a_shared_preset_is_told_apart_also_after_a_stopped_sync(self):
+        def check(write, after, resaved):
+            self.share_a_preset(7)
+            if resaved:
+                self.orca.save(self.edited)
+            self.stop_sync(self.orca, write, after)
+            self.orca.sync()
+            presets = self.presets()
+            self.assertEqual(len(presets), 3, presets)
+            self.assertEqual(presets["SPOOLMAN_S4" if resaved else "SPOOLMAN_S9"], self.edited)
+            self.assertFalse(self.orca.sync().changed)
+            self.assertEqual((self.presets(), self.spoolman.patches), (presets, []))
+
+        for resaved in (False, True):
+            with self.subTest(resaved=resaved):
+                self.for_each_stop(lambda write, after, resaved=resaved: check(write, after, resaved))
+
+    def test_a_late_save_after_a_shared_preset_is_told_apart(self):
+        """OrcaSlicer still has spool 4 under the name that is spool 9's now."""
+        for other in (7, self.spoolman.data[1]["filament"]["id"]):
+            with self.subTest(other=other):
+                self.tearDown()
+                self.setUp()
+                self.share_a_preset(other)
+                self.orca.sync()
+                self.orca.edit(self.edited, FLOW, "0.95")
+                report = self.orca.save(self.edited)
+                sent = [spool["filament"]["extra"].get("orca_" + FLOW) for spool in self.spoolman.data[1:]]
+                self.assertEqual(sent[1], None if other == 7 else sent[0])
+                self.assertTrue(sent[0] == "0.95" or report.lost or report.unsent, (sent, report))
+
+    def test_a_preset_told_apart_forgets_the_old_values_of_the_shared_one(self):
+        """An edit to a value the shared preset once had isn't taken for a save from old memory and undone."""
+        self.set_in_spoolman("0.95")
+        self.orca.sync()
+        self.share_a_preset(7)
+        state = json.loads(self.state.read_text(encoding="utf-8"))
+        state["spool:4"]["sessions"] = {"closed": {"seen": time.time(), "holds": {FLOW: ["0.90"] * 6}}}
+        self.state.write_text(json.dumps(state), encoding="utf-8")
+        self.orca.sync()
+        name = self.presets()["SPOOLMAN_S4"]
+        self.orca.start()
+        self.orca.edit(name, FLOW, "0.90")
+        self.orca.save(name)
+        self.assertEqual(self.profile(name)[FLOW][0], "0.90")
+
     def test_an_edit_goes_to_the_spool_whose_preset_was_saved(self):
         """A sync that gives a spool another one's preset name broke off: the state has both."""
 
@@ -1099,7 +1163,9 @@ class VariantEdits(VariantsBase):
         other["filament"]["id"] = 7
         renamed["remaining_weight"] = 250.0
         self.spoolman.data.append(other)
-        self.stop_sync(self.orca, 3, rename_live=rename_live, live=True)
+        # Earlier versions gave a name away in the sync that freed it.
+        with mock.patch.object(sys.modules[Syncer.__module__], "unique_names", lambda targets, *_: targets):
+            self.stop_sync(self.orca, 3, rename_live=rename_live, live=True)
         self.assertEqual(self.profile(self.edited)["filament_id"], "SPOOLMAN_S9")
         self.orca.restart()
         self.orca.edit(self.edited, FLOW, "0.95", 0)

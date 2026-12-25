@@ -13,7 +13,7 @@ from .config import EXTRA_PREFIX, SYNCED
 from .edits import Edits, before_writing, equal, in_old_memory, opened, remember, take_edits, with_own_values
 from .files import read_json, read_own_json, write_json
 from .log import log
-from .naming import Target, in_common, recipients, targets_for
+from .naming import Target, in_common, recipients, targets_for, unique_names, with_id
 from .presets import (
     adopt_stray_presets,
     build_preset,
@@ -200,6 +200,28 @@ class Syncer:
                 self.spoolman.set_filament_extra(fid, edits.extra)
             report.pushed.append(f"{name}: " + ", ".join(k[len(EXTRA_PREFIX) :] for k in edits.extra))
 
+    def settle_names(self, targets: list[Target], state: dict, strangers: dict[str, dict]) -> None:
+        """Give each preset a name no other one has. Where two have one name (up to 0.2.4), the one whose file
+        it is keeps it, as the filament slots mean that one, and the other becomes a new preset."""
+        claims: dict[str, list[str]] = {}
+        for key in (t.key for t in targets if t.key not in strangers):
+            if state.get(key, {}).get("name") and not state[key].get("removed"):
+                claims.setdefault(state[key]["name"].lower(), []).append(key)
+        own = {}
+        for keys in claims.values():
+            theirs = keys
+            if len(keys) > 1:
+                files = {k: read_preset(preset_path(self.folder, state[k]["name"])) for k in keys}
+                theirs = [k for k in keys if files[k] and belongs(state[k], files[k])] or keys[:1]
+            own.update({k: state[k]["name"] for k in theirs})
+        staying = {t.key for t in targets} - set(strangers)
+        going = {e["name"] for k, e in state.items() if k not in staying and e.get("name") and not e.get("removed")}
+        unique_names(targets, self.catalog.names(), own, going)
+        for target in targets:
+            if any(target.key in keys for keys in claims.values()) and target.key not in own:
+                state[target.key]["name"] = target.name
+                state[target.key].pop("sessions", None)  # those are about the other one's file
+
     def send_edits(
         self,
         state: dict,
@@ -287,7 +309,7 @@ class Syncer:
             fields = self.spoolman.fields()
         self.folder.mkdir(parents=True, exist_ok=True)
         replaced = adopt_stray_presets(self.folder)
-        targets = targets_for(spools, self.per_spool, self.catalog.names())
+        targets = targets_for(spools, self.per_spool)
         # A filament that joins or leaves a shared profile gets another key, and may keep its preset.
         keys = {t.key for t in targets}
         for target in targets:
@@ -295,7 +317,8 @@ class Syncer:
             if there and not there.get("removed"):
                 continue
             for key in [k for k in state if k not in keys]:
-                if state[key].get("name") == target.name and preset_id(state[key]) == target.filament_id:
+                named = state[key].get("name") in (target.name, with_id(target))
+                if named and preset_id(state[key]) == target.filament_id:
                     state[target.key] = {**state.pop(key), "shares_with": target.shares_with}
                     if there and "name" in there:  # OrcaSlicer may write that one back: the sync still removes it
                         state[f"removed:{there['name']}"] = there
@@ -307,6 +330,8 @@ class Syncer:
             if (meant := state.get(t.key, {}).get("meant_for", {}).get(preset_id(state.get(t.key, {}))))
             and not in_common(meant, t.meant_for)
         }
+        had_name = [(e.get("name"), e.get("meant_for", {})) for e in state.values()]
+        self.settle_names(targets, state, strangers)
         # Before the files are read: what is saved after this is an edit the next sync finds.
         memory = {
             t.key: self.loaded_preset((t.key not in strangers and state.get(t.key, {}).get("name")) or t.name)
@@ -368,9 +393,9 @@ class Syncer:
 
             entry["meant_for"] = {
                 filament_id: meant
-                for other in state.values()
-                if other is known or other.get("name") == name
-                for filament_id, meant in other.get("meant_for", {}).items()
+                for had, ids in [(name, known.get("meant_for", {})), *had_name]
+                if had == name
+                for filament_id, meant in ids.items()
                 if in_common(meant, target.meant_for)
             } | {target.filament_id: target.meant_for}
             remember(entry, preset, self.session, memory[target.key])
@@ -451,9 +476,9 @@ class Syncer:
             n for n in replaced if n not in report.updated + report.created and n in self.names(new_state)
         ]
 
-        in_use = {entry["name"] for entry in new_state.values()}
+        in_use = {entry.get("name", "").lower() for entry in new_state.values()}
         for key, known in state.items():
-            if key in new_state or known.get("name") in in_use:
+            if key in new_state or known.get("name", "").lower() in in_use:
                 continue
             try:
                 path = preset_path(self.folder, known["name"])
