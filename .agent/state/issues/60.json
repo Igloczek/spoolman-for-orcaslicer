@@ -14,8 +14,21 @@
     {
       "id": "original",
       "summary": "Two exports at the same moment in two OrcaSlicer windows can lose the record that one was booked, so exporting that G-code again books it twice (booking by the slicer's estimate).",
-      "status": "open",
-      "commit": "0050455f6669bc901b3abb57c80d62e07ce6ad50"
+      "status": "test-passing",
+      "commit": "0050455f6669bc901b3abb57c80d62e07ce6ad50",
+      "evidence": {
+        "at": "2026-12-25T22:39:49Z",
+        "by": "Chief of staff",
+        "test": "tests.test_gcode.EstimateBooking.test_two_windows_booking_at_once_book_each_print_once"
+      },
+      "log": [
+        {
+          "status": "test-passing",
+          "at": "2026-12-25T22:39:49Z",
+          "by": "Chief of staff",
+          "test": "tests.test_gcode.EstimateBooking.test_two_windows_booking_at_once_book_each_print_once"
+        }
+      ]
     }
   ],
   "positions": [],
@@ -37,6 +50,11 @@
       "at": "2026-12-25T22:39:46Z",
       "by": "Chief of staff",
       "action": "item commit original"
+    },
+    {
+      "at": "2026-12-25T22:39:49Z",
+      "by": "Chief of staff",
+      "action": "item set original"
     }
   ],
   "own": {
