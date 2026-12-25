@@ -212,7 +212,9 @@ it once more, to share it.
 Spool presets are named `<vendor> <material> <filament> · <grams> g`
 with the grams rounded to 50 g, so a print renames a preset only once in a
 while. Two spools that would get the same name (same filament, same grams
-left) get their Spoolman id too: `JAYO PLA+ Grey #19 · 1100 g`. OrcaSlicer knows presets by name only, so a new name is a new preset:
+left) get their Spoolman id too: `JAYO PLA+ Grey #19 · 1100 g`. So does a spool
+whose name another spool's preset still has, for example from before a print.
+OrcaSlicer knows presets by name only, so a new name is a new preset:
 the plugin loads it, moves the filament slots over and deletes the old one.
 It can only do that from a sync you started, which is why **Sync Spoolman**
 keeps running after you start it. The sync at startup never renames; it
