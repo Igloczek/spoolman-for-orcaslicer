@@ -34,7 +34,14 @@
       ]
     }
   ],
-  "positions": [],
+  "positions": [
+    {
+      "at": "2026-12-26T01:45:20Z",
+      "by": "workflow:6394b957b32225958ca91b7806c0c392",
+      "text": "Done in v0.3.0: a new spool no longer takes over the preset of an older spool whose name is out of date. The older spool keeps its preset, and the new one gets its own, with its Spoolman id in the name.",
+      "evidence": "PR #63, merged as d81a2ab, is in stable release v0.3.0. tests.test_sync.SpoolProfiles.test_a_new_spool_does_not_take_the_outdated_name_of_another fails on the code before the fix and passes on the v0.3.0 source and the released plugin file. A run with the issue's own numbers (spool 4 from 300 g to 200 g, new spool 9 with 300 g) gave the same results. These checks used the test suite's stand-in for Spoolman; PR #63 records a live check on OrcaSlicer 2.5.4."
+    }
+  ],
   "flags": [],
   "comments": [],
   "closed": null,
@@ -63,6 +70,11 @@
       "at": "2026-12-26T01:43:10Z",
       "by": "workflow:6394b957b32225958ca91b7806c0c392",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-26T01:45:20Z",
+      "by": "workflow:6394b957b32225958ca91b7806c0c392",
+      "action": "position"
     }
   ],
   "own": {
