@@ -17,12 +17,11 @@
     {
       "id": "original",
       "summary": "Saving a preset of your own that replaced a plugin preset under the same name sends its settings to Spoolman.",
-      "status": "test-passing",
+      "status": "open",
       "commit": "05b869571c14583703c6bbb50b101f5ff3878cad",
       "evidence": {
-        "at": "2026-12-25T10:28:03Z",
-        "by": "Build #37",
-        "test": "tests/test_extruder_variants.py::VariantEdits.test_the_users_own_preset_under_a_plugin_name"
+        "at": "2026-12-26T01:52:07Z",
+        "by": "workflow:650e76131777d58154fb4dd457dd9bf2/agent"
       },
       "log": [
         {
@@ -30,6 +29,11 @@
           "at": "2026-12-25T10:28:03Z",
           "by": "Build #37",
           "test": "tests/test_extruder_variants.py::VariantEdits.test_the_users_own_preset_under_a_plugin_name"
+        },
+        {
+          "status": "open",
+          "at": "2026-12-26T01:52:07Z",
+          "by": "workflow:650e76131777d58154fb4dd457dd9bf2/agent"
         }
       ]
     }
@@ -75,6 +79,11 @@
       "at": "2026-12-26T01:51:50Z",
       "by": "workflow:650e76131777d58154fb4dd457dd9bf2",
       "action": "position"
+    },
+    {
+      "at": "2026-12-26T01:52:07Z",
+      "by": "workflow:650e76131777d58154fb4dd457dd9bf2/agent",
+      "action": "item set original"
     }
   ],
   "own": {
