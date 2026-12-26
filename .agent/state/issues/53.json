@@ -75,6 +75,11 @@
       "at": "2026-12-26T01:45:43Z",
       "by": "workflow:e04e72d9ea0f06b2ad8ff23679eb02b8",
       "action": "position"
+    },
+    {
+      "at": "2026-12-26T01:46:04Z",
+      "by": "workflow:e04e72d9ea0f06b2ad8ff23679eb02b8/agent",
+      "action": "exception"
     }
   ],
   "own": {
@@ -82,5 +87,13 @@
     "by": "Chief of staff",
     "evidence": "Found by agents reading the code in the review of #42 (https://github.com/Igloczek/spoolman-for-orcaslicer/pull/42); not reproduced yet, 0.2.4 has the same pattern; no user reported it.",
     "reporterWas": "Igloczek"
-  }
+  },
+  "exceptions": [
+    {
+      "at": "2026-12-26T01:46:04Z",
+      "by": "workflow:e04e72d9ea0f06b2ad8ff23679eb02b8/agent",
+      "text": "On a drive that can't lock files (some network drives), two windows syncing at once can still overwrite each other's sync state: sync in one window at a time.",
+      "documented": "https://github.com/Igloczek/spoolman-for-orcaslicer/blob/main/CHANGELOG.md"
+    }
+  ]
 }
