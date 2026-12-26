@@ -40,8 +40,8 @@
       "status": "test-passing",
       "commit": "6d5de26a8c9dd3984bb1c7cba4cf6826364cefde",
       "evidence": {
-        "at": "2026-12-25T17:46:53Z",
-        "by": "Chief of staff",
+        "at": "2026-12-26T02:47:12Z",
+        "by": "workflow:88f88c3115943f2fb55345e832dd5799/agent",
         "test": "tests.test_sync.SpoolProfiles.test_a_live_rename_to_a_name_given_up_in_the_same_sync"
       },
       "log": [
@@ -49,6 +49,12 @@
           "status": "test-passing",
           "at": "2026-12-25T17:46:53Z",
           "by": "Chief of staff",
+          "test": "tests.test_sync.SpoolProfiles.test_a_live_rename_to_a_name_given_up_in_the_same_sync"
+        },
+        {
+          "status": "test-passing",
+          "at": "2026-12-26T02:47:12Z",
+          "by": "workflow:88f88c3115943f2fb55345e832dd5799/agent",
           "test": "tests.test_sync.SpoolProfiles.test_a_live_rename_to_a_name_given_up_in_the_same_sync"
         }
       ]
@@ -179,6 +185,11 @@
       "at": "2026-12-26T02:47:10Z",
       "by": "workflow:88f88c3115943f2fb55345e832dd5799/agent",
       "action": "item commit wrong-slot"
+    },
+    {
+      "at": "2026-12-26T02:47:12Z",
+      "by": "workflow:88f88c3115943f2fb55345e832dd5799/agent",
+      "action": "item set wrong-slot"
     }
   ],
   "own": {
