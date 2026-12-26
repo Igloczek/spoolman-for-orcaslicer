@@ -301,6 +301,7 @@ class RepoFacts(unittest.TestCase):
             run(self.repo, "git", "update-ref", "refs/remotes/origin/main", "main")
 
 
+@unittest.skipIf(os.name == "nt", "scripts/release-check is a shell script")
 class ReleaseCheckBehindMain(unittest.TestCase):
     """scripts/release-check on a fix branch while main moves on: the real script and release.py, in a real clone.
 
