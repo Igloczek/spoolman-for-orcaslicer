@@ -6,7 +6,10 @@
   "kind": "issue",
   "reporter": "Igloczek",
   "affectedUsers": [],
-  "owner": null,
+  "owner": {
+    "name": "workflow:d6df72d9509189035b9db847b5497d01",
+    "since": "2026-12-26T01:43:23Z"
+  },
   "resolution": "fix",
   "problem": "After another spool takes over a preset name, an edit saved before OrcaSlicer is restarted is written to the new spool's filament.",
   "acceptance": "A test that fails before the fix: after a sync hands spool 4's preset name to spool 9 of another filament, a save of the preset OrcaSlicer still holds for spool 4 never reaches spool 9's filament, neither at the save nor at the next sync.",
@@ -55,6 +58,11 @@
       "at": "2026-12-25T15:46:50Z",
       "by": "Chief of staff",
       "action": "item set original"
+    },
+    {
+      "at": "2026-12-26T01:43:23Z",
+      "by": "workflow:d6df72d9509189035b9db847b5497d01",
+      "action": "claim"
     }
   ],
   "own": {
