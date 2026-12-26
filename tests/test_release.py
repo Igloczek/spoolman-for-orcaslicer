@@ -1,6 +1,7 @@
 """What scripts/release.py accepts as a release tag, and the notes it publishes."""
 
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -298,6 +299,101 @@ class RepoFacts(unittest.TestCase):
                 self.facts("tooling", "v0.2.2-alpha.60.2")
         finally:
             run(self.repo, "git", "update-ref", "refs/remotes/origin/main", "main")
+
+
+@unittest.skipIf(os.name == "nt", "scripts/release-check is a shell script")
+class ReleaseCheckBehindMain(unittest.TestCase):
+    """scripts/release-check on a fix branch while main moves on: the real script and release.py, in a real clone.
+
+    Only gh (the issue is open, its thread names no alpha) and scripts/verify are stand-ins."""
+
+    GH = '#!/bin/sh\ncase "$*" in *"--jq .state") echo open ;; *) echo "{}" ;; esac\n'
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.main, self.clone, tools = (Path(tmp.name) / d for d in ("main", "clone", "tools"))
+        self.write(tools / "gh", self.GH)
+        identity = {
+            "GIT_AUTHOR_NAME": "t",
+            "GIT_AUTHOR_EMAIL": "t@example.com",
+            "GIT_COMMITTER_NAME": "t",
+            "GIT_COMMITTER_EMAIL": "t@example.com",
+            "GIT_CONFIG_GLOBAL": os.devnull,
+        }
+        env = mock.patch.dict(os.environ, {**identity, "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}"})
+        env.start()
+        self.addCleanup(env.stop)
+
+        self.write(self.main / "scripts" / "verify", "#!/bin/sh\n")
+        for name in ("release-check", "release.py"):
+            shutil.copy(ROOT / "scripts" / name, self.main / "scripts" / name)
+        self.write(self.main / "pyproject.toml", 'version = "0.2.1"\n')
+        self.write(self.main / "CHANGELOG.md", CHANGELOG)
+        self.write(self.main / "src" / "plugin.py", "plugin = 1\n")
+        run(self.main, "git", "init", "-q", "-b", "main")
+        self.commit(self.main)
+        run(self.main, "git", "tag", "v0.2.1")
+        run(self.main.parent, "git", "clone", "-q", str(self.main), str(self.clone))
+        run(self.clone, "git", "checkout", "-qb", "fix")
+        self.write(self.clone / "src" / "fix.py", "fix = 1\n")
+        self.commit(self.clone)
+
+    def write(self, path: Path, text: str) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        path.chmod(0o755)
+
+    def commit(self, repo: Path) -> None:
+        run(repo, "git", "add", "-A")
+        run(repo, "git", "commit", "-qm", "change")
+
+    def main_adds(self, *paths: str) -> None:
+        for path in paths:
+            self.write(self.main / path, "new\n")
+        self.commit(self.main)
+
+    def check(self) -> subprocess.CompletedProcess:
+        script = str(self.clone / "scripts" / "release-check")
+        return subprocess.run([script, "v0.2.2-alpha.60.1"], capture_output=True, text=True, check=False)
+
+    def assert_passes(self) -> None:
+        done = self.check()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn("OK: tag", done.stdout)
+
+    def assert_refused(self, reason: str) -> None:
+        done = self.check()
+        self.assertNotEqual(done.returncode, 0)
+        self.assertNotIn("OK: tag", done.stdout)
+        self.assertIn(reason, done.stderr)
+
+    def test_an_up_to_date_branch_passes(self):
+        self.assert_passes()
+
+    def test_a_branch_behind_by_the_vendored_playbook_only_passes(self):
+        self.main_adds(".agent/oss/VERSION.json", ".agent/oss/topics/alphas.md")
+        self.assert_passes()
+
+    def test_a_branch_behind_by_another_file_is_refused(self):
+        self.main_adds("src/other.py")
+        self.assert_refused("src/other.py")
+
+    def test_a_branch_behind_by_the_playbook_and_another_file_is_refused(self):
+        self.main_adds(".agent/oss/VERSION.json", ".agent/oss.json")
+        self.assert_refused(".agent/oss.json")
+
+    def test_a_file_main_moved_into_the_playbook_is_refused(self):
+        self.main_adds(".agent/oss/README.md")
+        run(self.main, "git", "mv", "src/plugin.py", ".agent/oss/plugin.py")
+        self.commit(self.main)
+        self.assert_refused("src/plugin.py")
+
+    def test_is_refused_when_git_cannot_compare_the_branch_with_main(self):
+        run(self.main, "git", "checkout", "-q", "--orphan", "rewritten")
+        self.main_adds(".agent/oss/VERSION.json")
+        run(self.main, "git", "branch", "-qM", "rewritten", "main")
+        self.assert_refused("no merge base")
 
 
 class Workflow(unittest.TestCase):
