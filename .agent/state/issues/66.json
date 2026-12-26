@@ -44,6 +44,11 @@
           "test": "tests.test_orca_memory.LoadingAnOpenPreset.test_it_gets_the_new_values_and_keeps_unsaved_edits"
         }
       ]
+    },
+    {
+      "id": "save-test",
+      "summary": "Test of the whole report (#73): with the preset selected in a slot, a value synced from Spoolman stays after another setting is changed and saved, and the new edit is sent. Without 9db81d7 it fails: Spoolman's 66 goes back to 63. Live check in OrcaSlicer 2.6.0-dev (nightly 47622d38) with the released plugin 0.3.0 and the preset selected in slot 1: Spoolman kept bed 66 and got nozzle 225. Steps and results: https://github.com/Igloczek/spoolman-for-orcaslicer/pull/73",
+      "status": "open"
     }
   ],
   "positions": [
@@ -132,6 +137,11 @@
       "at": "2026-12-26T02:48:28Z",
       "by": "workflow:bcc823636c2ae23c1d21016ff7dccf4f",
       "action": "flag own-done-refused"
+    },
+    {
+      "at": "2026-12-26T11:32:59Z",
+      "by": "Build #37",
+      "action": "item add save-test"
     }
   ],
   "own": {
