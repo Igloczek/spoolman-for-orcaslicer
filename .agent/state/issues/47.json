@@ -7,8 +7,9 @@
   "reporter": "Igloczek",
   "affectedUsers": [],
   "owner": {
-    "name": "workflow:20206e662b43e102343f58003d62f2a8",
-    "since": "2026-12-26T01:43:07Z"
+    "name": "workflow:d214a144070da77fec741786a0959974",
+    "since": "2026-12-26T08:36:30Z",
+    "from": "workflow:20206e662b43e102343f58003d62f2a8"
   },
   "resolution": "fix",
   "problem": "After the Spoolman address changes, an edit not sent yet is written to a different filament on the new server.",
@@ -97,6 +98,11 @@
       "at": "2026-12-26T08:35:23Z",
       "by": "Build #37",
       "action": "exception"
+    },
+    {
+      "at": "2026-12-26T08:36:30Z",
+      "by": "workflow:d214a144070da77fec741786a0959974",
+      "action": "claim"
     }
   ],
   "own": {
