@@ -18,12 +18,12 @@
     {
       "id": "original",
       "summary": "With a shared Orca: Profile, an edit that reached only some filaments is never finished once the edited spool is archived.",
-      "status": "test-passing",
+      "status": "decided",
       "commit": "aaf7cb774c6ec7d8a540c997dc3a077437fa3470",
       "evidence": {
-        "at": "2026-12-25T15:46:47Z",
+        "at": "2026-12-26T08:33:56Z",
         "by": "Chief of staff",
-        "test": "tests.test_extruder_variants.VariantEdits.test_a_shared_edit_that_failed_halfway_when_the_edited_spool_goes"
+        "decision": "https://github.com/Igloczek/spoolman-for-orcaslicer/blob/main/.agent/decisions/2026-12-25-edits-belong-to-the-filaments-they-were-made-for.md"
       },
       "log": [
         {
@@ -31,6 +31,12 @@
           "at": "2026-12-25T15:46:47Z",
           "by": "Chief of staff",
           "test": "tests.test_extruder_variants.VariantEdits.test_a_shared_edit_that_failed_halfway_when_the_edited_spool_goes"
+        },
+        {
+          "status": "decided",
+          "at": "2026-12-26T08:33:56Z",
+          "by": "Chief of staff",
+          "decision": "https://github.com/Igloczek/spoolman-for-orcaslicer/blob/main/.agent/decisions/2026-12-25-edits-belong-to-the-filaments-they-were-made-for.md"
         }
       ]
     }
@@ -111,6 +117,11 @@
       "at": "2026-12-26T02:48:05Z",
       "by": "workflow:c2f784ad3c3d4345999ccf5238f6175f",
       "action": "flag own-done-refused"
+    },
+    {
+      "at": "2026-12-26T08:33:57Z",
+      "by": "Chief of staff",
+      "action": "item set original"
     }
   ],
   "own": {
