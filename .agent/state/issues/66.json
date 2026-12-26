@@ -34,7 +34,14 @@
       ]
     }
   ],
-  "positions": [],
+  "positions": [
+    {
+      "at": "2026-12-26T01:46:28Z",
+      "by": "workflow:43fa2d29f8bfd06b426456974db2d73e",
+      "text": "Keep #66 open. v0.3.0 fixes saving a preset that is open in OrcaSlicer 2.6, but a preset saved after a sync has written its file and before OrcaSlicer has loaded it can still put the old value back in Spoolman. That part needs a fix with a test that fails first and a check in OrcaSlicer 2.6, or a documented decision to accept it, before the issue can close.",
+      "evidence": "The fix in #68 (commit 9db81d7) is in v0.3.0; its test fails on the code before it and passes now. With the plugin code of v0.3.0 and a stand-in for OrcaSlicer, a save between the sync's write and the import still returned Spoolman from 66 to 63, with or without another edit. #68 did not change Syncer.loaded, where the old value starts to count as an edit. The existing test of that order does not check the synced setting. OrcaSlicer 2.6 itself showed this case before #68; it has not been rerun there on v0.3.0."
+    }
+  ],
   "flags": [],
   "comments": [],
   "closed": null,
@@ -63,6 +70,11 @@
       "at": "2026-12-26T01:43:17Z",
       "by": "workflow:43fa2d29f8bfd06b426456974db2d73e",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-26T01:46:28Z",
+      "by": "workflow:43fa2d29f8bfd06b426456974db2d73e",
+      "action": "position"
     }
   ],
   "own": {
