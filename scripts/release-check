@@ -17,7 +17,9 @@ GITHUB_OUTPUT="$work/out" python3 scripts/release.py "$tag" "$work/notes.md"
 version=$(sed -n 's/^version=//p' "$work/out")
 issue=$(sed -n 's/^issue=//p' "$work/out")
 if [ -n "$issue" ]; then
-  git merge-base --is-ancestor origin/main HEAD || { echo "bring the branch up to date with origin/main first" >&2; exit 1; }
+  # A playbook sync alone doesn't put a branch behind (.agent/oss/topics/alphas.md): the release runs nothing from it.
+  behind=$(git diff --name-only --no-renames HEAD...origin/main -- . ':(exclude).agent/oss/')
+  [ -z "$behind" ] || { printf 'bring the branch up to date with origin/main first, it lacks changes to:\n%s\n' "$behind" >&2; exit 1; }
   state=$(gh api "repos/Igloczek/spoolman-for-orcaslicer/issues/$issue" --jq .state)
   [ "$state" = open ] || { echo "#$issue is $state, not open" >&2; exit 1; }
 fi
