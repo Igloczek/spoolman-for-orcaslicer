@@ -6,7 +6,10 @@
   "kind": "issue",
   "reporter": "Igloczek",
   "affectedUsers": [],
-  "owner": null,
+  "owner": {
+    "name": "workflow:20206e662b43e102343f58003d62f2a8",
+    "since": "2026-12-26T01:43:07Z"
+  },
   "resolution": "fix",
   "problem": "After the Spoolman address changes, an edit not sent yet is written to a different filament on the new server.",
   "acceptance": "A test that fails on 0.2.4: after a change to another server the unsent edit is not written there and the sync message names it; a changed address of the same server does not drop edits needlessly.",
@@ -55,6 +58,11 @@
       "at": "2026-12-25T15:46:42Z",
       "by": "Chief of staff",
       "action": "item set original"
+    },
+    {
+      "at": "2026-12-26T01:43:07Z",
+      "by": "workflow:20206e662b43e102343f58003d62f2a8",
+      "action": "claim"
     }
   ],
   "own": {
