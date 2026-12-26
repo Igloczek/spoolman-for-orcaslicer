@@ -66,6 +66,12 @@
       "by": "workflow:d214a144070da77fec741786a0959974",
       "text": "Fixed in v0.3.0: after the Spoolman address changes to another server, an edit that was not sent yet is not written there, and the sync message names it. A changed address of the same server keeps the edit.",
       "evidence": "Run against the test suite's stand-in for Spoolman: 0.2.4 writes an unsent flow ratio to the other server's filament; v0.3.0 writes nothing there and names Flow ratio. With a trailing slash, an added login or https on the same server, v0.3.0 still sends the edit. The fix (aaf7cb7, PR #57) is in v0.3.0, and all 455 tests pass on the published file. Known rare gap: after an update from 0.2.4 and before the first successful sync, a second edit of the same setting can still reach the new server's filament with the same spool and filament number; one sync before changing the address prevents it. Not run with two real servers and OrcaSlicer."
+    },
+    {
+      "at": "2026-12-26T11:45:22Z",
+      "by": "workflow:7cec68eb5ddfb96444a5faf5051aa378",
+      "text": "Fixed in v0.3.0: after the Spoolman address changes to another server, an edit that was not sent yet is not written there, and the sync message names it. A changed address of the same server keeps the edit.",
+      "evidence": "Run against the test suite's stand-in for Spoolman: 0.2.4 writes an unsent flow ratio of 0.91 to the other server's filament; v0.3.0 writes nothing there and names Flow ratio. tests.test_sync.OrcaEdits.test_an_unsent_edit_does_not_go_to_another_spoolman (PR #73) fails on 0.2.4 and on the commit before the fix, and passes on v0.3.0. With a trailing slash, an added login or https on the same server, v0.3.0 still sends the edit. The fix (aaf7cb7, PR #57) and #42 are both in v0.3.0, and all 460 tests pass on the published file. Documented rare gap: after an update from 0.2.4 or older, before any sync has worked, a later edit of any setting in a preset already saved in the new version can reach another server's filament with the same number; one sync before changing the address prevents it. Not run with two real servers and OrcaSlicer."
     }
   ],
   "flags": [
@@ -163,6 +169,11 @@
       "at": "2026-12-26T11:35:30Z",
       "by": "workflow:7cec68eb5ddfb96444a5faf5051aa378",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-26T11:45:22Z",
+      "by": "workflow:7cec68eb5ddfb96444a5faf5051aa378",
+      "action": "position"
     }
   ],
   "own": {
