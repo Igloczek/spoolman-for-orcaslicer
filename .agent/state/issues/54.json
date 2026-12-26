@@ -34,7 +34,14 @@
       ]
     }
   ],
-  "positions": [],
+  "positions": [
+    {
+      "at": "2026-12-26T01:45:13Z",
+      "by": "workflow:d6df72d9509189035b9db847b5497d01",
+      "text": "Fixed in v0.3.0: an edit saved in a preset whose name another spool has taken over no longer reaches the new spool's filament, neither at the save nor at the next sync.",
+      "evidence": "tests.test_extruder_variants.VariantEdits.test_a_late_save_of_a_preset_whose_name_passed_on fails on the code just before the fix and passes on v0.3.0 and its published file. Fix: #57, commit aaf7cb774c6ec7d8a540c997dc3a077437fa3470, contained in v0.3.0."
+    }
+  ],
   "flags": [],
   "comments": [],
   "closed": null,
@@ -63,6 +70,11 @@
       "at": "2026-12-26T01:43:23Z",
       "by": "workflow:d6df72d9509189035b9db847b5497d01",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-26T01:45:13Z",
+      "by": "workflow:d6df72d9509189035b9db847b5497d01",
+      "action": "position"
     }
   ],
   "own": {
