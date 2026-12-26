@@ -51,7 +51,14 @@
       "replaces": "Partly fixed in v0.3.0; keep open. The next sync finishes a half-failed shared edit when the edited filament still has another active spool. With one preset per spool, if the archived spool was that filament's last active one, the other filaments still miss the value and the message doesn't name them. That case must be documented as an accepted exception or fixed before this issue closes."
     }
   ],
-  "flags": [],
+  "flags": [
+    {
+      "at": "2026-12-26T02:48:05Z",
+      "by": "workflow:c2f784ad3c3d4345999ccf5238f6175f",
+      "kind": "own-done-refused",
+      "detail": "REFUSED: reviewer: Condition 3: the documented exception leaves the main problem in place. The issue's reproduction names two filaments sharing an Orca: Profile, a half-failed save in a preset of filament 1, then archiving the edited spool, and it mentions no other spool of filament 1. If that was filament 1's only active spool, which is the plain reading and a common setup, this is exactly the excepted case. By the exception's own text and the decision's known gap marked (#52), filament 2 still never gets the value.; reviewer: Condition 3: the fallback that must hold, a message saying which f"
+    }
+  ],
   "comments": [],
   "closed": null,
   "history": [
@@ -99,6 +106,11 @@
       "at": "2026-12-26T02:47:16Z",
       "by": "workflow:c2f784ad3c3d4345999ccf5238f6175f",
       "action": "position"
+    },
+    {
+      "at": "2026-12-26T02:48:05Z",
+      "by": "workflow:c2f784ad3c3d4345999ccf5238f6175f",
+      "action": "flag own-done-refused"
     }
   ],
   "own": {
