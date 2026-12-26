@@ -34,7 +34,14 @@
       ]
     }
   ],
-  "positions": [],
+  "positions": [
+    {
+      "at": "2026-12-26T01:45:27Z",
+      "by": "workflow:9f0247cf441051cd66feab02b9350e60",
+      "text": "Fixed in v0.3.0: with Spoolman 0.26 and newer the plugin sends only the fields that changed, so a change made in Spoolman in another field at the same moment stays. Up to Spoolman 0.25, or when its version can't be read, the whole set of fields has to be sent, so a short gap remains; it is documented.",
+      "evidence": "tests.test_sync.Retraction.test_a_change_made_in_spoolman_during_a_write_stays fails on the 0.2.4 source (the cost goes back to 5) and passes on v0.3.0. The fix, commit 0050455f from PR #67, is contained in v0.3.0. The remaining gap is documented in the v0.3.0 changelog and release notes. The test uses the suite's stand-in for Spoolman."
+    }
+  ],
   "flags": [],
   "comments": [],
   "closed": null,
@@ -63,6 +70,11 @@
       "at": "2026-12-26T01:43:04Z",
       "by": "workflow:9f0247cf441051cd66feab02b9350e60",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-26T01:45:27Z",
+      "by": "workflow:9f0247cf441051cd66feab02b9350e60",
+      "action": "position"
     }
   ],
   "own": {
