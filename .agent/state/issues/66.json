@@ -52,6 +52,14 @@
       "by": "workflow:43fa2d29f8bfd06b426456974db2d73e",
       "text": "Keep #66 open. v0.3.0 fixes saving a preset that is open in OrcaSlicer 2.6, but a preset saved after a sync has written its file and before OrcaSlicer has loaded it can still put the old value back in Spoolman. That part needs a fix with a test that fails first and a check in OrcaSlicer 2.6, or a documented decision to accept it, before the issue can close.",
       "evidence": "The fix in #68 (commit 9db81d7) is in v0.3.0; its test fails on the code before it and passes now. With the plugin code of v0.3.0 and a stand-in for OrcaSlicer, a save between the sync's write and the import still returned Spoolman from 66 to 63, with or without another edit. #68 did not change Syncer.loaded, where the old value starts to count as an edit. The existing test of that order does not check the synced setting. OrcaSlicer 2.6 itself showed this case before #68; it has not been rerun there on v0.3.0."
+    },
+    {
+      "at": "2026-12-26T02:47:46Z",
+      "by": "workflow:bcc823636c2ae23c1d21016ff7dccf4f",
+      "text": "Close #66 as our own finished issue with v0.3.0. Saving a preset that is open in OrcaSlicer 2.6 no longer puts an old value back in Spoolman. One case stays as a documented exception: a preset saved while a sync runs, before OrcaSlicer has loaded its new version, can still send the old value back.",
+      "evidence": "The fix in #68 (commit 9db81d7) is in v0.3.0. Its test fails on the code before it and passes on main. With the plugin code of main, which equals v0.3.0, and a stand-in for OrcaSlicer, Spoolman keeps 66 and gets the new nozzle temperature; before #68 it went back to 63. Checks in an OrcaSlicer 2.6 nightly showed the same outcome with other settings: with the preset selected in a slot on an earlier version of the fix, and with the preset open in no slot on the final one. The remaining case still occurs with the stand-in, but only while a sync runs: a save after the sync, or after a failed load, keeps Spoolman's value. It is documented in the decision note on main (#71) and recorded as an exception.",
+      "newEvidence": "The previous position kept #66 open until the remaining case was fixed or a decision to accept it was documented. #71 (commit 6d5de26) has since put that decision on main, with when the case happens and the way out, and the ledger records it as an exception.",
+      "replaces": "Keep #66 open. v0.3.0 fixes saving a preset that is open in OrcaSlicer 2.6, but a preset saved after a sync has written its file and before OrcaSlicer has loaded it can still put the old value back in Spoolman. That part needs a fix with a test that fails first and a check in OrcaSlicer 2.6, or a documented decision to accept it, before the issue can close."
     }
   ],
   "flags": [],
@@ -107,6 +115,11 @@
       "at": "2026-12-26T02:44:58Z",
       "by": "workflow:bcc823636c2ae23c1d21016ff7dccf4f",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-26T02:47:46Z",
+      "by": "workflow:bcc823636c2ae23c1d21016ff7dccf4f",
+      "action": "position"
     }
   ],
   "own": {
