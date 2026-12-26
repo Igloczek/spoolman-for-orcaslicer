@@ -95,8 +95,21 @@
       "detail": "REFUSED: reviewer: Condition 4: the only named test, tests/test_sync.py::OrcaEdits.test_a_users_own_preset_under_a_plugin_presets_name_is_not_sent, is not in the changes. The diff of tests/test_sync.py in commit 05b869571c14583703c6bbb50b101f5ff3878cad does not add or contain it.; reviewer: Condition 4: nothing provided shows that the named test failed on 0.2.4 or before the fix, which is what must hold. The PR text only says generally that each CodeRabbit fix has a test that failed before. That commit does add a similar test, tests/test_extruder_variants.py::VariantEdits.test_the_users_own_pr"
     }
   ],
-  "comments": [],
-  "closed": null,
+  "comments": [
+    {
+      "kind": "own-done",
+      "url": "https://github.com/Igloczek/spoolman-for-orcaslicer/issues/51#issuecomment-8088867080",
+      "release": "v0.3.0",
+      "at": "2026-12-26T08:40:02Z"
+    }
+  ],
+  "closed": {
+    "at": "2026-12-26T08:40:02Z",
+    "reason": "completed",
+    "own": true,
+    "comment": "https://github.com/Igloczek/spoolman-for-orcaslicer/issues/51#issuecomment-8088867080",
+    "release": "v0.3.0"
+  },
   "history": [
     {
       "at": "2026-12-24T21:32:06Z",
@@ -182,6 +195,11 @@
       "at": "2026-12-26T08:40:00Z",
       "by": "workflow:97426fde6791c627d56b2fa232ae1758",
       "action": "about to post own-done"
+    },
+    {
+      "at": "2026-12-26T08:40:05Z",
+      "by": "workflow:97426fde6791c627d56b2fa232ae1758",
+      "action": "own-done"
     }
   ],
   "own": {
