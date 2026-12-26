@@ -34,7 +34,14 @@
       ]
     }
   ],
-  "positions": [],
+  "positions": [
+    {
+      "at": "2026-12-26T01:45:43Z",
+      "by": "workflow:e04e72d9ea0f06b2ad8ff23679eb02b8",
+      "text": "Fixed in v0.3.0: one OrcaSlicer window at a time works with the sync state, so a window no longer drops what another one has just recorded. Exception, documented in the changelog: on a drive that can't lock files, sync in one window at a time.",
+      "evidence": "The fix (#64, commit 68ee5ca) is in stable v0.3.0, together with #42. The test test_two_windows_at_once_keep_the_values_that_wait_for_a_printer passes on main and on the published v0.3.0 file, and its data checks fail when the lock is switched off. The changelog on main documents the exception."
+    }
+  ],
   "flags": [],
   "comments": [],
   "closed": null,
@@ -63,6 +70,11 @@
       "at": "2026-12-26T01:43:12Z",
       "by": "workflow:e04e72d9ea0f06b2ad8ff23679eb02b8",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-26T01:45:43Z",
+      "by": "workflow:e04e72d9ea0f06b2ad8ff23679eb02b8",
+      "action": "position"
     }
   ],
   "own": {
