@@ -79,6 +79,12 @@
       "evidence": "The fix in #68 (commit 9db81d7) is in v0.3.0. Its test fails on the code before it and passes on main. With the plugin code of main, which equals v0.3.0, and a stand-in for OrcaSlicer, Spoolman keeps 66 and gets the new nozzle temperature; before #68 it went back to 63. Checks in an OrcaSlicer 2.6 nightly showed the same outcome with other settings: with the preset selected in a slot on an earlier version of the fix, and with the preset open in no slot on the final one. The remaining case still occurs with the stand-in, but only while a sync runs: a save after the sync, or after a failed load, keeps Spoolman's value. It is documented in the decision note on main (#71) and recorded as an exception.",
       "newEvidence": "The previous position kept #66 open until the remaining case was fixed or a decision to accept it was documented. #71 (commit 6d5de26) has since put that decision on main, with when the case happens and the way out, and the ledger records it as an exception.",
       "replaces": "Keep #66 open. v0.3.0 fixes saving a preset that is open in OrcaSlicer 2.6, but a preset saved after a sync has written its file and before OrcaSlicer has loaded it can still put the old value back in Spoolman. That part needs a fix with a test that fails first and a check in OrcaSlicer 2.6, or a documented decision to accept it, before the issue can close."
+    },
+    {
+      "at": "2026-12-26T11:40:09Z",
+      "by": "workflow:f9841d303d42c0c840855d921679b138",
+      "text": "Close #66 as our own finished issue with v0.3.0. Saving a preset that is open in OrcaSlicer 2.6 no longer puts an old value back in Spoolman. One case stays as a documented exception: a preset saved while a sync runs, before OrcaSlicer has loaded its new version, can still send the old value back.",
+      "evidence": "The fix in #68 (commit 9db81d7) is in v0.3.0. The test added in #73 (commit 4da63e3) selects the preset in a slot, syncs 66 over 63, changes the nozzle temperature and saves: it fails without the fix (63) and passes on main (66, with the new nozzle temperature). #73 also records a live check in OrcaSlicer 2.6.0-dev with the released 0.3.0 and the preset selected in slot 1: Spoolman kept 66 and got the new nozzle temperature. A probe with a stand-in for OrcaSlicer shows the same for choosing Save while switching presets; that variant has no merged test or recorded live check. The remaining case still occurs with a stand-in and is unchanged by #68. The decision note on main documents when it happens and the way out, and the ledger records it as an exception."
     }
   ],
   "flags": [
@@ -171,6 +177,11 @@
       "at": "2026-12-26T11:35:49Z",
       "by": "workflow:f9841d303d42c0c840855d921679b138",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-26T11:40:09Z",
+      "by": "workflow:f9841d303d42c0c840855d921679b138",
+      "action": "position"
     }
   ],
   "own": {
