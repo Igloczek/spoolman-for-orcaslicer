@@ -14,8 +14,21 @@
     {
       "id": "original",
       "summary": "scripts/release-check refuses a test build when the branch is behind main only by files in .agent/oss/.",
-      "status": "open",
-      "commit": "366f1aa548d567312d362622d9d338ca85ffe289"
+      "status": "test-passing",
+      "commit": "366f1aa548d567312d362622d9d338ca85ffe289",
+      "evidence": {
+        "at": "2026-12-26T12:30:45Z",
+        "by": "Build #50",
+        "test": "tests/test_release.py ReleaseCheckBehindMain.test_a_branch_behind_by_the_vendored_playbook_only_passes"
+      },
+      "log": [
+        {
+          "status": "test-passing",
+          "at": "2026-12-26T12:30:45Z",
+          "by": "Build #50",
+          "test": "tests/test_release.py ReleaseCheckBehindMain.test_a_branch_behind_by_the_vendored_playbook_only_passes"
+        }
+      ]
     }
   ],
   "positions": [],
@@ -37,6 +50,11 @@
       "at": "2026-12-26T12:30:43Z",
       "by": "Build #50",
       "action": "item commit original"
+    },
+    {
+      "at": "2026-12-26T12:30:45Z",
+      "by": "Build #50",
+      "action": "item set original"
     }
   ],
   "own": {
