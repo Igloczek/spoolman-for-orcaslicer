@@ -6,7 +6,10 @@
   "kind": "issue",
   "reporter": "Igloczek",
   "affectedUsers": [],
-  "owner": null,
+  "owner": {
+    "name": "workflow:9f0247cf441051cd66feab02b9350e60",
+    "since": "2026-12-26T01:43:04Z"
+  },
   "resolution": "fix",
   "problem": "A change made in Spoolman between the plugin's read and its write is overwritten, also in another field.",
   "acceptance": "A test that fails on 0.2.4: on Spoolman 0.26 and newer only the changed fields are sent, so a simultaneous change in another field stays; the remaining gap up to 0.25 is documented.",
@@ -55,6 +58,11 @@
       "at": "2026-12-25T22:39:54Z",
       "by": "Chief of staff",
       "action": "item set original"
+    },
+    {
+      "at": "2026-12-26T01:43:04Z",
+      "by": "workflow:9f0247cf441051cd66feab02b9350e60",
+      "action": "claim"
     }
   ],
   "own": {
