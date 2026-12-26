@@ -7,8 +7,9 @@
   "reporter": "Igloczek",
   "affectedUsers": [],
   "owner": {
-    "name": "workflow:650e76131777d58154fb4dd457dd9bf2",
-    "since": "2026-12-26T01:48:43Z"
+    "name": "workflow:5895c989ee124d8c1dd6fe5ebdf5095f",
+    "since": "2026-12-26T02:45:25Z",
+    "from": "workflow:650e76131777d58154fb4dd457dd9bf2"
   },
   "resolution": "fix",
   "problem": "Saving a preset of your own that replaced a plugin preset under the same name sends its settings to Spoolman.",
@@ -96,6 +97,11 @@
       "at": "2026-12-26T02:44:44Z",
       "by": "Build #37",
       "action": "item set original"
+    },
+    {
+      "at": "2026-12-26T02:45:25Z",
+      "by": "workflow:5895c989ee124d8c1dd6fe5ebdf5095f",
+      "action": "claim"
     }
   ],
   "own": {
