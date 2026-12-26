@@ -48,7 +48,8 @@
     {
       "id": "test-single-value",
       "summary": "The test for the single-value case, merged after the fix in the test-only commit 6d5de26 (#71). Run unchanged on the v0.2.4 source it fails: one PATCH to filament 1 with orca_filament_flow_ratio 0.91 where none is expected (FAILED, failures=1). On main it passes. The fix itself is 05b8695 (#42), in v0.3.0.",
-      "status": "open"
+      "status": "open",
+      "commit": "6d5de26a8c9dd3984bb1c7cba4cf6826364cefde"
     }
   ],
   "positions": [
@@ -137,6 +138,11 @@
       "at": "2026-12-26T08:36:21Z",
       "by": "Build #37",
       "action": "item add test-single-value"
+    },
+    {
+      "at": "2026-12-26T08:36:24Z",
+      "by": "Build #37",
+      "action": "item commit test-single-value"
     }
   ],
   "own": {
