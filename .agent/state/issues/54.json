@@ -43,8 +43,21 @@
     }
   ],
   "flags": [],
-  "comments": [],
-  "closed": null,
+  "comments": [
+    {
+      "kind": "own-done",
+      "url": "https://github.com/Igloczek/spoolman-for-orcaslicer/issues/54#issuecomment-8081660499",
+      "release": "v0.3.0",
+      "at": "2026-12-26T01:45:57Z"
+    }
+  ],
+  "closed": {
+    "at": "2026-12-26T01:45:57Z",
+    "reason": "completed",
+    "own": true,
+    "comment": "https://github.com/Igloczek/spoolman-for-orcaslicer/issues/54#issuecomment-8081660499",
+    "release": "v0.3.0"
+  },
   "history": [
     {
       "at": "2026-12-25T08:32:28Z",
@@ -85,6 +98,11 @@
       "at": "2026-12-26T01:45:55Z",
       "by": "workflow:d6df72d9509189035b9db847b5497d01",
       "action": "about to post own-done"
+    },
+    {
+      "at": "2026-12-26T01:46:11Z",
+      "by": "workflow:d6df72d9509189035b9db847b5497d01",
+      "action": "own-done"
     }
   ],
   "own": {
