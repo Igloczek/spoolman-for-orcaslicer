@@ -34,7 +34,14 @@
       ]
     }
   ],
-  "positions": [],
+  "positions": [
+    {
+      "at": "2026-12-26T01:51:50Z",
+      "by": "workflow:650e76131777d58154fb4dd457dd9bf2",
+      "text": "The bug is fixed in v0.3.0. The issue stays open until a committed test of its single-value case, failing on 0.2.4 and passing on main, is merged and recorded.",
+      "evidence": "Against the test suite's stand-in for Spoolman, a preset with a foreign filament ID, a plugin preset's name and flow ratio 0.91 is sent on save by 0.2.4 and not by the released v0.3.0 file. The fix is 05b8695 (PR #42), contained in v0.3.0. The recorded test, VariantEdits.test_the_users_own_preset_under_a_plugin_name, cannot run on 0.2.4 as committed and passes there once its setup is adapted, because it uses one value per nozzle type. It therefore does not meet the acceptance check, which asks for a test that fails on 0.2.4."
+    }
+  ],
   "flags": [],
   "comments": [],
   "closed": null,
@@ -63,6 +70,11 @@
       "at": "2026-12-26T01:48:43Z",
       "by": "workflow:650e76131777d58154fb4dd457dd9bf2",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-26T01:51:50Z",
+      "by": "workflow:650e76131777d58154fb4dd457dd9bf2",
+      "action": "position"
     }
   ],
   "own": {
