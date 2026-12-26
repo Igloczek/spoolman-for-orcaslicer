@@ -6,7 +6,10 @@
   "kind": "issue",
   "reporter": "Igloczek",
   "affectedUsers": [],
-  "owner": null,
+  "owner": {
+    "name": "workflow:8dc2a07ff4b3625594071b7e5248d65f",
+    "since": "2026-12-26T12:31:30Z"
+  },
   "resolution": "fix",
   "problem": "scripts/release-check refuses a test build when the branch is behind main only by files in .agent/oss/.",
   "acceptance": "The playbook settles whether a change to .agent/oss/ alone needs a new merge and review, and release-check follows it, with a test if it changes.",
@@ -55,6 +58,11 @@
       "at": "2026-12-26T12:30:45Z",
       "by": "Build #50",
       "action": "item set original"
+    },
+    {
+      "at": "2026-12-26T12:31:30Z",
+      "by": "workflow:8dc2a07ff4b3625594071b7e5248d65f",
+      "action": "claim"
     }
   ],
   "own": {
