@@ -41,6 +41,14 @@
       "by": "workflow:ffb114f2b42883b9bc00473acb5163a8",
       "text": "Partly fixed in v0.3.0; keep open. The next sync finishes a half-failed shared edit when the edited filament still has another active spool. With one preset per spool, if the archived spool was that filament's last active one, the other filaments still miss the value and the message doesn't name them. That case must be documented as an accepted exception or fixed before this issue closes.",
       "evidence": "The fix from #57 (aaf7cb7) is in v0.3.0. Its test test_a_shared_edit_that_failed_halfway_when_the_edited_spool_goes fails on the parent commit and passes on v0.3.0, but keeps a second active spool of the edited filament. A probe on v0.3.0 with the test suite's stand-in for Spoolman, archiving that filament's last active spool, left the other filament without the value; the message named only the archived spool's preset. The decision note on edits accepts that such an edit is named, not sent, but doesn't mention the other filaments of a shared profile."
+    },
+    {
+      "at": "2026-12-26T02:47:16Z",
+      "by": "workflow:c2f784ad3c3d4345999ccf5238f6175f",
+      "text": "Fixed in v0.3.0, with one accepted exception; close as our own finished issue. The next sync finishes a half-failed shared edit when the edited filament still has another active spool. With one preset per spool, if the archived spool was that filament's last active one, the filaments the edit hadn't reached never get the value and the message names only the edited preset. That case is documented as an accepted gap; the way out is to enter the value in Spoolman for them.",
+      "evidence": "The fix from #57 (aaf7cb7) is in the stable release v0.3.0. Its test test_a_shared_edit_that_failed_halfway_when_the_edited_spool_goes fails on the parent commit and passes on v0.3.0's source and released file. A separate probe with the tests' fake Spoolman shows the bug on 0.2.4 and the repair on v0.3.0 when the filament has another active spool, and the remaining gap when it has none. The decision note on main (6d5de26, #71) documents that gap, and the ledger records it as an exception. No user reported the problem.",
+      "newEvidence": "The last-active-spool case, which the earlier position required to be documented or fixed before closing, is now documented on main as an accepted known gap (#71, merged as 6d5de26) and recorded in the ledger as an exception. A new probe confirms that v0.3.0 behaves as the note describes.",
+      "replaces": "Partly fixed in v0.3.0; keep open. The next sync finishes a half-failed shared edit when the edited filament still has another active spool. With one preset per spool, if the archived spool was that filament's last active one, the other filaments still miss the value and the message doesn't name them. That case must be documented as an accepted exception or fixed before this issue closes."
     }
   ],
   "flags": [],
@@ -86,6 +94,11 @@
       "at": "2026-12-26T02:44:54Z",
       "by": "workflow:c2f784ad3c3d4345999ccf5238f6175f",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-26T02:47:16Z",
+      "by": "workflow:c2f784ad3c3d4345999ccf5238f6175f",
+      "action": "position"
     }
   ],
   "own": {
