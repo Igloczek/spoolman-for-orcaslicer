@@ -14,7 +14,8 @@
     {
       "id": "original",
       "summary": "scripts/release-check refuses a test build when the branch is behind main only by files in .agent/oss/.",
-      "status": "open"
+      "status": "open",
+      "commit": "366f1aa548d567312d362622d9d338ca85ffe289"
     }
   ],
   "positions": [],
@@ -31,6 +32,11 @@
       "at": "2026-12-24T20:32:45Z",
       "by": "Chief of staff",
       "action": "our own issue (Found by agents when the #37 test build was refused after playbook sync https://github.com/Igloczek/spoolman-for-orcaslicer/commit/96c52a3; no user reported it.)"
+    },
+    {
+      "at": "2026-12-26T12:30:43Z",
+      "by": "Build #50",
+      "action": "item commit original"
     }
   ],
   "own": {
