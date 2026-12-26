@@ -7,8 +7,9 @@
   "reporter": "Igloczek",
   "affectedUsers": [],
   "owner": {
-    "name": "workflow:ffb114f2b42883b9bc00473acb5163a8",
-    "since": "2026-12-26T01:43:19Z"
+    "name": "workflow:c2f784ad3c3d4345999ccf5238f6175f",
+    "since": "2026-12-26T02:44:54Z",
+    "from": "workflow:ffb114f2b42883b9bc00473acb5163a8"
   },
   "resolution": "fix",
   "problem": "With a shared Orca: Profile, an edit that reached only some filaments is never finished once the edited spool is archived.",
@@ -80,6 +81,11 @@
       "at": "2026-12-26T02:44:01Z",
       "by": "Chief of staff",
       "action": "exception"
+    },
+    {
+      "at": "2026-12-26T02:44:54Z",
+      "by": "workflow:c2f784ad3c3d4345999ccf5238f6175f",
+      "action": "claim"
     }
   ],
   "own": {
