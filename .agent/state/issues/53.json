@@ -6,7 +6,10 @@
   "kind": "issue",
   "reporter": "Igloczek",
   "affectedUsers": [],
-  "owner": null,
+  "owner": {
+    "name": "workflow:e04e72d9ea0f06b2ad8ff23679eb02b8",
+    "since": "2026-12-26T01:43:12Z"
+  },
   "resolution": "fix",
   "problem": "With two OrcaSlicer windows open, one window can write back an older copy of the sync state and drop what the other has just recorded.",
   "acceptance": "A test that fails before the fix: when another window records something between this window's read and write of the sync state, both records are in the state afterwards.",
@@ -55,6 +58,11 @@
       "at": "2026-12-25T21:39:58Z",
       "by": "Chief of staff",
       "action": "item set original"
+    },
+    {
+      "at": "2026-12-26T01:43:12Z",
+      "by": "workflow:e04e72d9ea0f06b2ad8ff23679eb02b8",
+      "action": "claim"
     }
   ],
   "own": {
