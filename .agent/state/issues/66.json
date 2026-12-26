@@ -62,7 +62,14 @@
       "replaces": "Keep #66 open. v0.3.0 fixes saving a preset that is open in OrcaSlicer 2.6, but a preset saved after a sync has written its file and before OrcaSlicer has loaded it can still put the old value back in Spoolman. That part needs a fix with a test that fails first and a check in OrcaSlicer 2.6, or a documented decision to accept it, before the issue can close."
     }
   ],
-  "flags": [],
+  "flags": [
+    {
+      "at": "2026-12-26T02:48:28Z",
+      "by": "workflow:bcc823636c2ae23c1d21016ff7dccf4f",
+      "kind": "own-done-refused",
+      "detail": "REFUSED: reviewer: Criterion 3: the main case, a preset selected in a filament slot, has no recorded confirmation in a real OrcaSlicer 2.6 build. The only live check in PR #68 was made 'while the preset was open but in no slot', which is a different setup from the issue's reproduction and from what must hold. No documented exception covers this.; reviewer: Criterion 3: the named test only checks that import_into_orca copies the new values into a stand-in for the open preset and keeps unsaved edits. It does not change another setting, save, and check that Spoolman keeps the synced value and get"
+    }
+  ],
   "comments": [],
   "closed": null,
   "history": [
@@ -120,6 +127,11 @@
       "at": "2026-12-26T02:47:46Z",
       "by": "workflow:bcc823636c2ae23c1d21016ff7dccf4f",
       "action": "position"
+    },
+    {
+      "at": "2026-12-26T02:48:28Z",
+      "by": "workflow:bcc823636c2ae23c1d21016ff7dccf4f",
+      "action": "flag own-done-refused"
     }
   ],
   "own": {
