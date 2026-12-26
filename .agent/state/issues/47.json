@@ -153,6 +153,11 @@
       "at": "2026-12-26T11:34:12Z",
       "by": "Build #37",
       "action": "exception dropped"
+    },
+    {
+      "at": "2026-12-26T11:34:17Z",
+      "by": "Build #37",
+      "action": "exception"
     }
   ],
   "own": {
@@ -167,6 +172,12 @@
       "by": "workflow:20206e662b43e102343f58003d62f2a8/agent",
       "text": "If a spool on the new server gets the same preset name, an edit made after the address change can reach its filament until you restart OrcaSlicer.",
       "documented": "https://github.com/Igloczek/spoolman-for-orcaslicer/blob/main/.agent/decisions/2026-12-25-edits-belong-to-the-filaments-they-were-made-for.md"
+    },
+    {
+      "at": "2026-12-26T11:34:17Z",
+      "by": "Build #37",
+      "text": "After an update from 0.2.4 or older, if no sync has worked yet: once a preset was saved in the new version, a later edit in it can reach another server's filament with the same number when the Spoolman address changes. Way out: after updating, sync once before changing the address.",
+      "documented": "https://github.com/Igloczek/spoolman-for-orcaslicer/blob/4da63e358fab58d34a122f7e0e441dca8c83fb80/.agent/decisions/2026-12-25-edits-belong-to-the-filaments-they-were-made-for.md"
     }
   ]
 }
