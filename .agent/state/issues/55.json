@@ -78,7 +78,14 @@
       "replaces": "This was a confirmed bug in live renames (OrcaSlicer 2.6 nightlies). The fix is merged in #63: both presets stay and each filament slot stays with its own spool. The check in a real 2.6 nightly has been done. The issue stays open until a stable release contains the fix."
     }
   ],
-  "flags": [],
+  "flags": [
+    {
+      "at": "2026-12-26T00:44:04Z",
+      "by": "workflow:5522d2c59b03863c96709da994f3c48b",
+      "kind": "own-done-refused",
+      "detail": "REFUSED: reviewer: Criterion 3, item 'wrong-slot': its acceptance asks for a test where, with live renames, slot A follows spool 1 and slot B follows spool 4 after the first and later syncs. The named test, test_a_live_rename_to_a_name_given_up_in_the_same_sync, tracks only one filament slot. Its live() helper has slots = {'1': slot}, and that slot always holds the spool that takes the name (SPOOLMAN_S4). No slot holding the spool that gives the name up (SPOOLMAN_S21) is simulated or asserted, in this test or in the others in the change. From reading the code, slot B looks correct, but the req"
+    }
+  ],
   "comments": [],
   "closed": null,
   "history": [
@@ -146,6 +153,11 @@
       "at": "2026-12-26T00:43:19Z",
       "by": "workflow:5522d2c59b03863c96709da994f3c48b",
       "action": "position"
+    },
+    {
+      "at": "2026-12-26T00:44:04Z",
+      "by": "workflow:5522d2c59b03863c96709da994f3c48b",
+      "action": "flag own-done-refused"
     }
   ],
   "own": {
