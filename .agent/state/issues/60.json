@@ -6,7 +6,10 @@
   "kind": "issue",
   "reporter": "Igloczek",
   "affectedUsers": [],
-  "owner": null,
+  "owner": {
+    "name": "workflow:168f1b895eb78e3135fd7cdfadcd5018",
+    "since": "2026-12-26T01:43:14Z"
+  },
   "resolution": "fix",
   "problem": "Two exports at the same moment in two OrcaSlicer windows can lose the record that one was booked, so exporting that G-code again books it twice (booking by the slicer's estimate).",
   "acceptance": "A test that fails before the fix: window B books while window A is booking; afterwards both G-codes are on record and exporting either again books nothing.",
@@ -55,6 +58,11 @@
       "at": "2026-12-25T22:39:49Z",
       "by": "Chief of staff",
       "action": "item set original"
+    },
+    {
+      "at": "2026-12-26T01:43:14Z",
+      "by": "workflow:168f1b895eb78e3135fd7cdfadcd5018",
+      "action": "claim"
     }
   ],
   "own": {
