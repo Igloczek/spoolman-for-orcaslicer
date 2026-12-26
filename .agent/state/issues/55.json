@@ -111,7 +111,8 @@
     "reason": "completed",
     "own": true,
     "comment": "https://github.com/Igloczek/spoolman-for-orcaslicer/issues/55#issuecomment-8082802956",
-    "release": "v0.3.0"
+    "release": "v0.3.0",
+    "githubClosedAt": "2026-12-26T02:47:56Z"
   },
   "history": [
     {
@@ -213,6 +214,11 @@
       "at": "2026-12-26T02:47:58Z",
       "by": "workflow:88f88c3115943f2fb55345e832dd5799",
       "action": "own-done"
+    },
+    {
+      "at": "2026-12-26T02:48:01Z",
+      "by": "workflow:88f88c3115943f2fb55345e832dd5799",
+      "action": "closed at"
     }
   ],
   "own": {
