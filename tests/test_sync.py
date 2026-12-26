@@ -137,6 +137,16 @@ class OrcaEdits(Base):
         self.assertEqual(report.pushed, [])
         self.assertEqual(self.profile("Geeetech PLA Marble")["filament_flow_ratio"], ["0.95"])
 
+    def test_a_users_own_preset_under_a_plugin_presets_name_is_not_sent(self):
+        name = "SUNLU pla matte white"
+        self.syncer().sync()
+        mine = {**self.profile(name), "filament_id": "Pmine", "inherits": "", "filament_flow_ratio": ["0.91"]}
+        path = self.files / f"{name}.json"
+        path.write_text(json.dumps(mine), encoding="utf-8")
+        before = path.read_bytes()
+        self.syncer().push_saved(name)
+        self.assertEqual((self.spoolman.patches, path.read_bytes()), ([], before))
+
     def test_edit_made_while_plugin_was_off_is_pushed_on_sync(self):
         self.syncer().sync()
         self.orca_saves("Geeetech PLA Marble", filament_retraction_length="0.6")
