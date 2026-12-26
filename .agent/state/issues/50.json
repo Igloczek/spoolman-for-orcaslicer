@@ -34,7 +34,14 @@
       ]
     }
   ],
-  "positions": [],
+  "positions": [
+    {
+      "at": "2026-12-26T12:33:29Z",
+      "by": "workflow:8dc2a07ff4b3625594071b7e5248d65f",
+      "text": "The fix is merged on main: a test build is no longer refused when the branch lacks only .agent/oss/ changes from main. The issue stays open until its closing proof is accepted.",
+      "evidence": "PR #72, merged as 366f1aa, follows the rule in .agent/oss/topics/alphas.md. tests/test_release.py ReleaseCheckBehindMain.test_a_branch_behind_by_the_vendored_playbook_only_passes fails with the previous script and passes on main. The latest stable release, v0.3.0, predates the commit."
+    }
+  ],
   "flags": [],
   "comments": [],
   "closed": null,
@@ -63,6 +70,11 @@
       "at": "2026-12-26T12:31:30Z",
       "by": "workflow:8dc2a07ff4b3625594071b7e5248d65f",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-26T12:33:29Z",
+      "by": "workflow:8dc2a07ff4b3625594071b7e5248d65f",
+      "action": "position"
     }
   ],
   "own": {
