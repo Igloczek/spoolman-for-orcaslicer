@@ -7,9 +7,9 @@
   "reporter": "Igloczek",
   "affectedUsers": [],
   "owner": {
-    "name": "workflow:5522d2c59b03863c96709da994f3c48b",
-    "since": "2026-12-26T00:40:48Z",
-    "from": "workflow:f322a16a78222565f5bd43c5b300c91e"
+    "name": "workflow:88f88c3115943f2fb55345e832dd5799",
+    "since": "2026-12-26T02:45:02Z",
+    "from": "workflow:5522d2c59b03863c96709da994f3c48b"
   },
   "resolution": "fix",
   "problem": "With live renames (OrcaSlicer 2.6), renaming a spool's preset to the name another spool gives up in the same sync deletes the renamed preset's file until the next sync.",
@@ -158,6 +158,11 @@
       "at": "2026-12-26T00:44:04Z",
       "by": "workflow:5522d2c59b03863c96709da994f3c48b",
       "action": "flag own-done-refused"
+    },
+    {
+      "at": "2026-12-26T02:45:02Z",
+      "by": "workflow:88f88c3115943f2fb55345e832dd5799",
+      "action": "claim"
     }
   ],
   "own": {
