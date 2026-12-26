@@ -6,7 +6,10 @@
   "kind": "issue",
   "reporter": "Igloczek",
   "affectedUsers": [],
-  "owner": null,
+  "owner": {
+    "name": "workflow:6394b957b32225958ca91b7806c0c392",
+    "since": "2026-12-26T01:43:10Z"
+  },
   "resolution": "fix",
   "problem": "A new spool can get the preset name an older spool still has from when it held more grams; both share one preset and one of them is missing from the filament list.",
   "acceptance": "A test that fails before the fix: spool 4's preset keeps '300 g' on OrcaSlicer 2.5 while 200 g are left; after spool 9 of the same filament with 300 g is added and synced, each spool has its own preset with its own name.",
@@ -55,6 +58,11 @@
       "at": "2026-12-25T17:46:42Z",
       "by": "Chief of staff",
       "action": "item set original"
+    },
+    {
+      "at": "2026-12-26T01:43:10Z",
+      "by": "workflow:6394b957b32225958ca91b7806c0c392",
+      "action": "claim"
     }
   ],
   "own": {
