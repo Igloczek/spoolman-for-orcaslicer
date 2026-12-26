@@ -34,7 +34,14 @@
       ]
     }
   ],
-  "positions": [],
+  "positions": [
+    {
+      "at": "2026-12-26T01:46:20Z",
+      "by": "workflow:20206e662b43e102343f58003d62f2a8",
+      "text": "Fixed in v0.3.0: after the Spoolman address changes to another server, an edit that was not sent yet is not written there, and the sync message names it. A changed address of the same server keeps the edit.",
+      "evidence": "The issue's case, run against the test suite's stand-in for Spoolman: 0.2.4 writes the unsent flow ratio to the other server's filament; v0.3.0 writes nothing there and names Flow ratio. With a trailing slash, an added login or https on the same server, v0.3.0 still sends the edit. test_an_unsent_edit_does_not_go_to_another_spoolman fails on the commit before the fix and passes with it (aaf7cb7, PR #57); test_an_unsent_edit_survives_another_address_of_the_same_spoolman covers the second half. The published v0.3.0 file is identical to a build from its tag, which contains the fix and #42, and passes all 455 tests. Not run with two real servers and OrcaSlicer."
+    }
+  ],
   "flags": [],
   "comments": [],
   "closed": null,
@@ -63,6 +70,11 @@
       "at": "2026-12-26T01:43:07Z",
       "by": "workflow:20206e662b43e102343f58003d62f2a8",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-26T01:46:20Z",
+      "by": "workflow:20206e662b43e102343f58003d62f2a8",
+      "action": "position"
     }
   ],
   "own": {
