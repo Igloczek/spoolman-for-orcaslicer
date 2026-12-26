@@ -80,6 +80,11 @@
       "at": "2026-12-26T01:45:25Z",
       "by": "workflow:d6df72d9509189035b9db847b5497d01/agent",
       "action": "exception"
+    },
+    {
+      "at": "2026-12-26T01:45:55Z",
+      "by": "workflow:d6df72d9509189035b9db847b5497d01",
+      "action": "about to post own-done"
     }
   ],
   "own": {
@@ -95,5 +100,11 @@
       "text": "If a spool's number comes to mean another filament and the preset keeps the same name (another Spoolman server, or a spool moved to a filament with the same visible name), an edit made before OrcaSlicer restarts still reaches the new filament. Restart OrcaSlicer after such a change.",
       "documented": "https://github.com/Igloczek/spoolman-for-orcaslicer/blob/main/.agent/decisions/2026-12-25-edits-belong-to-the-filaments-they-were-made-for.md"
     }
-  ]
+  ],
+  "pending": {
+    "d6df72d9509189035b9db847b5497d01:own-done": {
+      "hash": "90c8783433ac8ca1",
+      "at": "2026-12-26T01:45:54Z"
+    }
+  }
 }
