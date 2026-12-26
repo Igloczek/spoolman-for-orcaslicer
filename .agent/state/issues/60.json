@@ -34,7 +34,14 @@
       ]
     }
   ],
-  "positions": [],
+  "positions": [
+    {
+      "at": "2026-12-26T01:45:11Z",
+      "by": "workflow:168f1b895eb78e3135fd7cdfadcd5018",
+      "text": "Fixed in v0.3.0: when two OrcaSlicer windows export at the same moment, each print is booked once, and exporting either again books nothing. On a drive that can't lock files, or when the other window hangs, a print can still be booked twice; the changelog documents this.",
+      "evidence": "PR #67 (commit 0050455) is in v0.3.0. tests.test_gcode.EstimateBooking.test_two_windows_booking_at_once_book_each_print_once fails on the code before the fix and passes on v0.3.0, including the released file. The test simulates two windows with a stand-in for Spoolman; it was not run in OrcaSlicer itself. Remaining case: https://github.com/Igloczek/spoolman-for-orcaslicer/blob/v0.3.0/CHANGELOG.md#L27"
+    }
+  ],
   "flags": [],
   "comments": [],
   "closed": null,
@@ -63,6 +70,11 @@
       "at": "2026-12-26T01:43:14Z",
       "by": "workflow:168f1b895eb78e3135fd7cdfadcd5018",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-26T01:45:11Z",
+      "by": "workflow:168f1b895eb78e3135fd7cdfadcd5018",
+      "action": "position"
     }
   ],
   "own": {
