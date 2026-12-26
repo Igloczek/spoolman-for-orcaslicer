@@ -80,6 +80,11 @@
       "at": "2026-12-26T01:45:22Z",
       "by": "workflow:168f1b895eb78e3135fd7cdfadcd5018/agent",
       "action": "exception"
+    },
+    {
+      "at": "2026-12-26T01:45:52Z",
+      "by": "workflow:168f1b895eb78e3135fd7cdfadcd5018",
+      "action": "about to post own-done"
     }
   ],
   "own": {
@@ -95,5 +100,11 @@
       "text": "On a drive that can't lock files, or when the other window hangs, a print can still be booked twice.",
       "documented": "https://github.com/Igloczek/spoolman-for-orcaslicer/blob/v0.3.0/CHANGELOG.md#L27"
     }
-  ]
+  ],
+  "pending": {
+    "168f1b895eb78e3135fd7cdfadcd5018:own-done": {
+      "hash": "a71ae910f72098b5",
+      "at": "2026-12-26T01:45:50Z"
+    }
+  }
 }
