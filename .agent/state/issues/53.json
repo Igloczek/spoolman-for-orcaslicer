@@ -80,6 +80,11 @@
       "at": "2026-12-26T01:46:04Z",
       "by": "workflow:e04e72d9ea0f06b2ad8ff23679eb02b8/agent",
       "action": "exception"
+    },
+    {
+      "at": "2026-12-26T01:46:49Z",
+      "by": "workflow:e04e72d9ea0f06b2ad8ff23679eb02b8",
+      "action": "about to post own-done"
     }
   ],
   "own": {
@@ -95,5 +100,11 @@
       "text": "On a drive that can't lock files (some network drives), two windows syncing at once can still overwrite each other's sync state: sync in one window at a time.",
       "documented": "https://github.com/Igloczek/spoolman-for-orcaslicer/blob/main/CHANGELOG.md"
     }
-  ]
+  ],
+  "pending": {
+    "e04e72d9ea0f06b2ad8ff23679eb02b8:own-done": {
+      "hash": "8a820bf6f3a6bf8a",
+      "at": "2026-12-26T01:46:48Z"
+    }
+  }
 }
