@@ -73,8 +73,21 @@
       "detail": "REFUSED: reviewer: Condition 3: the documented exception leaves the main problem in place. The issue's reproduction names two filaments sharing an Orca: Profile, a half-failed save in a preset of filament 1, then archiving the edited spool, and it mentions no other spool of filament 1. If that was filament 1's only active spool, which is the plain reading and a common setup, this is exactly the excepted case. By the exception's own text and the decision's known gap marked (#52), filament 2 still never gets the value.; reviewer: Condition 3: the fallback that must hold, a message saying which f"
     }
   ],
-  "comments": [],
-  "closed": null,
+  "comments": [
+    {
+      "kind": "own-done",
+      "url": "https://github.com/Igloczek/spoolman-for-orcaslicer/issues/52#issuecomment-8088826798",
+      "release": "v0.3.0",
+      "at": "2026-12-26T08:37:38Z"
+    }
+  ],
+  "closed": {
+    "at": "2026-12-26T08:37:38Z",
+    "reason": "completed",
+    "own": true,
+    "comment": "https://github.com/Igloczek/spoolman-for-orcaslicer/issues/52#issuecomment-8088826798",
+    "release": "v0.3.0"
+  },
   "history": [
     {
       "at": "2026-12-24T21:32:13Z",
@@ -150,6 +163,11 @@
       "at": "2026-12-26T08:37:36Z",
       "by": "workflow:4fd7772bfece7a9cd049ec9c55ea313f",
       "action": "about to post own-done"
+    },
+    {
+      "at": "2026-12-26T08:37:40Z",
+      "by": "workflow:4fd7772bfece7a9cd049ec9c55ea313f",
+      "action": "own-done"
     }
   ],
   "own": {
