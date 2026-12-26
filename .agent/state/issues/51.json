@@ -6,7 +6,10 @@
   "kind": "issue",
   "reporter": "Igloczek",
   "affectedUsers": [],
-  "owner": null,
+  "owner": {
+    "name": "workflow:650e76131777d58154fb4dd457dd9bf2",
+    "since": "2026-12-26T01:48:43Z"
+  },
   "resolution": "fix",
   "problem": "Saving a preset of your own that replaced a plugin preset under the same name sends its settings to Spoolman.",
   "acceptance": "A test that fails on 0.2.4: saving a preset the plugin did not write sends nothing to Spoolman, also when its name matches a plugin preset.",
@@ -55,6 +58,11 @@
       "at": "2026-12-25T10:28:03Z",
       "by": "Build #37",
       "action": "item set original"
+    },
+    {
+      "at": "2026-12-26T01:48:43Z",
+      "by": "workflow:650e76131777d58154fb4dd457dd9bf2",
+      "action": "claim"
     }
   ],
   "own": {
