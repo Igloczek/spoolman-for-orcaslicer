@@ -75,6 +75,11 @@
       "at": "2026-12-26T01:50:52Z",
       "by": "workflow:ae4b8d66dc8b05a95cf6a39c2a19c758",
       "action": "position"
+    },
+    {
+      "at": "2026-12-26T01:51:39Z",
+      "by": "workflow:ae4b8d66dc8b05a95cf6a39c2a19c758",
+      "action": "about to post own-done"
     }
   ],
   "own": {
@@ -82,5 +87,11 @@
     "by": "Chief of staff",
     "evidence": "Found by agents in the review of #37 (https://github.com/Igloczek/spoolman-for-orcaslicer/pull/37#pullrequestreview-6500771475) and reproduced in 0.2.4 by the build thread; no user reported it.",
     "reporterWas": "Igloczek"
+  },
+  "pending": {
+    "ae4b8d66dc8b05a95cf6a39c2a19c758:own-done": {
+      "hash": "8e85026d3d3ef134",
+      "at": "2026-12-26T01:51:38Z"
+    }
   }
 }
