@@ -76,6 +76,12 @@
       "evidence": "tests.test_sync.SpoolProfiles.test_a_live_rename_to_a_name_given_up_in_the_same_sync fails on 0.2.4's code and on main just before #63, and passes on v0.3.0. A simulated run with the issue's own numbers loses a preset and moves the slot on 0.2.4; on v0.3.0 both presets exist and the slot stays after each of two live syncs. The v0.3.0 tag contains d81a2ab, and the published file is identical to a build from the release commit. Earlier checks in real OrcaSlicer 2.6 nightlies (Linux, and macOS in #64) reported the bug with 0.2.4 and not with builds containing the fix. OrcaSlicer on Windows was not checked live.",
       "newEvidence": "Stable v0.3.0 was released on 2026-12-26 and contains the fix (d81a2ab, #63). The recorded position kept the issue open only until a stable release had it.",
       "replaces": "This was a confirmed bug in live renames (OrcaSlicer 2.6 nightlies). The fix is merged in #63: both presets stay and each filament slot stays with its own spool. The check in a real 2.6 nightly has been done. The issue stays open until a stable release contains the fix."
+    },
+    {
+      "at": "2026-12-26T02:46:43Z",
+      "by": "workflow:88f88c3115943f2fb55345e832dd5799",
+      "text": "This was a confirmed bug in live renames (OrcaSlicer 2.6 nightlies). The fix from #63 is released in v0.3.0: when one spool gives up a preset name another one gets, both presets stay and each filament slot stays with its own spool. This is our own issue and nothing is left to do, so it can be closed.",
+      "evidence": "tests.test_sync.SpoolProfiles.test_a_live_rename_to_a_name_given_up_in_the_same_sync, extended in #71 (6d5de26), checks both filament slots and both presets after the first and second live sync, for a chain and a swap of names. The current test fails on v0.2.4's code and on the commit just before the fix, and passes on d81a2ab (#63), v0.3.0 and main. On the old code it stops at the slot of the spool that takes the name. The stable release v0.3.0 contains d81a2ab, and the plugin source has not changed since. The test simulates OrcaSlicer; #64 reports a live check in OrcaSlicer 2.6.0-dev on macOS where the slot keeps its spool, while 0.2.4 shows the bug. OrcaSlicer on Windows was not checked live."
     }
   ],
   "flags": [
@@ -163,6 +169,11 @@
       "at": "2026-12-26T02:45:02Z",
       "by": "workflow:88f88c3115943f2fb55345e832dd5799",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-26T02:46:43Z",
+      "by": "workflow:88f88c3115943f2fb55345e832dd5799",
+      "action": "position"
     }
   ],
   "own": {
