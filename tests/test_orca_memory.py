@@ -9,6 +9,9 @@ from unittest import mock
 
 from spoolman_for_orcaslicer import app, orca_host
 from spoolman_for_orcaslicer.presets import preset_path
+from spoolman_for_orcaslicer.sync import Syncer
+
+from .helpers import Base, catalog
 
 
 class Preset:
@@ -112,3 +115,58 @@ class LoadingAnOpenPreset(unittest.TestCase):
         self.selected.name = "PETG"
         app.import_into_orca("PLA")
         self.update.assert_not_called()
+
+
+class SavingTheSelectedPreset(Base):
+    """The whole way in OrcaSlicer 2.6, with the preset selected in a filament slot: a value changes in Spoolman, a
+    sync loads it, and the user changes another setting and saves (#66)."""
+
+    NAME = "Geeetech PLA Marble"
+
+    def syncer(self):
+        in_memory = orca_host.preset_in_memory
+        return Syncer(
+            self.spoolman, catalog(), self.profiles, self.state, per_spool=False, session="this", in_memory=in_memory
+        )
+
+    def imports(self, _name, args):
+        """OrcaSlicer updates the saved preset, not the copy selected in the slot."""
+        if Path(args["path"]).stem == self.NAME:
+            self.saved.values = json.loads(Path(args["path"]).read_text(encoding="utf-8"))
+
+    def saves(self, **changes):
+        """OrcaSlicer writes the copy selected in the slot, with every setting it has there."""
+        self.selected.values.update(changes)
+        self.saved.values = dict(self.selected.values)
+        (self.files / f"{self.NAME}.json").write_text(json.dumps(self.saved.values), encoding="utf-8")
+        self.syncer().push_saved(self.NAME)
+
+    def test_spoolman_keeps_the_synced_value_and_gets_the_new_edit(self):
+        filament = self.spoolman.data[1]["filament"]
+        filament["extra"]["orca_hot_plate_temp"] = "63"
+        self.saved, self.selected = Loaded(self.NAME), Loaded(self.NAME)
+        filaments = SimpleNamespace(
+            get_selected_preset=lambda: self.saved, get_edited_preset=lambda: self.selected, find_preset={}.get
+        )
+        host = SimpleNamespace(
+            preset_bundle=lambda: SimpleNamespace(filaments=filaments),
+            preset=SimpleNamespace(filament=SimpleNamespace(update=lambda k, v: self.selected.values.update({k: v}))),
+            tools=SimpleNamespace(call=self.imports),
+        )
+        with (
+            mock.patch.object(orca_host, "orca", SimpleNamespace(host=host)),
+            mock.patch.object(app.Plugin, "storage", self.state.parent),
+            mock.patch.object(app.Plugin, "preset_folder", lambda: self.profiles),
+            mock.patch.object(app.Plugin, "syncer", self.syncer),
+        ):
+            self.syncer().sync()
+            self.saved.values, self.selected.values = self.profile(self.NAME), self.profile(self.NAME)
+            self.syncer().opened()
+            filament["extra"]["orca_hot_plate_temp"] = "66"
+            report = self.syncer().sync()
+            app.load_into_orca(report)
+            self.assertEqual(report.loaded, [self.NAME])
+            self.saves(nozzle_temperature=["225"])
+            self.syncer().sync()
+        extra = self.spoolman.data[1]["filament"]["extra"]
+        self.assertEqual((extra["orca_hot_plate_temp"], extra["orca_nozzle_temperature"]), ("66", "225"))
