@@ -38,7 +38,7 @@
       "id": "wrong-slot",
       "summary": "In the same case a filament slot moves to the other spool's preset and stays there, so prints would be booked to the wrong spool (0.2.4, live renames only). Acceptance: a test that fails before the fix, where with live renames slot A follows spool 1 and slot B follows spool 4 after the first and later syncs.",
       "status": "test-passing",
-      "commit": "d81a2ab601ec0ed1ea8db3bbed2d99715bd349d6",
+      "commit": "6d5de26a8c9dd3984bb1c7cba4cf6826364cefde",
       "evidence": {
         "at": "2026-12-25T17:46:53Z",
         "by": "Chief of staff",
@@ -174,6 +174,11 @@
       "at": "2026-12-26T02:46:43Z",
       "by": "workflow:88f88c3115943f2fb55345e832dd5799",
       "action": "position"
+    },
+    {
+      "at": "2026-12-26T02:47:10Z",
+      "by": "workflow:88f88c3115943f2fb55345e832dd5799/agent",
+      "action": "item commit wrong-slot"
     }
   ],
   "own": {
