@@ -98,8 +98,21 @@
       "detail": "REFUSED: reviewer: Criterion 3, item 'wrong-slot': its acceptance asks for a test where, with live renames, slot A follows spool 1 and slot B follows spool 4 after the first and later syncs. The named test, test_a_live_rename_to_a_name_given_up_in_the_same_sync, tracks only one filament slot. Its live() helper has slots = {'1': slot}, and that slot always holds the spool that takes the name (SPOOLMAN_S4). No slot holding the spool that gives the name up (SPOOLMAN_S21) is simulated or asserted, in this test or in the others in the change. From reading the code, slot B looks correct, but the req"
     }
   ],
-  "comments": [],
-  "closed": null,
+  "comments": [
+    {
+      "kind": "own-done",
+      "url": "https://github.com/Igloczek/spoolman-for-orcaslicer/issues/55#issuecomment-8082802956",
+      "release": "v0.3.0",
+      "at": "2026-12-26T02:47:56Z"
+    }
+  ],
+  "closed": {
+    "at": "2026-12-26T02:47:56Z",
+    "reason": "completed",
+    "own": true,
+    "comment": "https://github.com/Igloczek/spoolman-for-orcaslicer/issues/55#issuecomment-8082802956",
+    "release": "v0.3.0"
+  },
   "history": [
     {
       "at": "2026-12-25T08:32:34Z",
@@ -195,6 +208,11 @@
       "at": "2026-12-26T02:47:54Z",
       "by": "workflow:88f88c3115943f2fb55345e832dd5799",
       "action": "about to post own-done"
+    },
+    {
+      "at": "2026-12-26T02:47:58Z",
+      "by": "workflow:88f88c3115943f2fb55345e832dd5799",
+      "action": "own-done"
     }
   ],
   "own": {
