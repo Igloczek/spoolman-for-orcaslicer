@@ -34,7 +34,14 @@
       ]
     }
   ],
-  "positions": [],
+  "positions": [
+    {
+      "at": "2026-12-26T01:50:52Z",
+      "by": "workflow:ae4b8d66dc8b05a95cf6a39c2a19c758",
+      "text": "Fixed in 0.3.0: an edit saved in OrcaSlicer goes only to the filaments that share the `Orca: Profile` in Spoolman at the moment of saving.",
+      "evidence": "The fix (aaf7cb7, #57) is in v0.3.0. tests.test_extruder_variants.VariantEdits.test_a_save_reaches_the_filaments_that_share_the_profile_now fails by assertion on the commit before the fix and passes on v0.3.0, for a filament that left the profile and one that joined it. That test's setup can't run on 0.2.4, so a separate probe of the issue's steps was used there: it shows the wrong result on 0.2.4 and the right one on v0.3.0. Checked with the test suite's stand-in for Spoolman, not in a live OrcaSlicer."
+    }
+  ],
   "flags": [],
   "comments": [],
   "closed": null,
@@ -63,6 +70,11 @@
       "at": "2026-12-26T01:48:40Z",
       "by": "workflow:ae4b8d66dc8b05a95cf6a39c2a19c758",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-26T01:50:52Z",
+      "by": "workflow:ae4b8d66dc8b05a95cf6a39c2a19c758",
+      "action": "position"
     }
   ],
   "own": {
