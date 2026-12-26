@@ -161,6 +161,15 @@ class OrcaEdits(Base):
         self.assertEqual(report.updated, ["Geeetech PLA Marble"])
         self.assertEqual(self.profile("Geeetech PLA Marble")["filament_flow_ratio"], ["0.9"])
 
+    def test_an_unsent_edit_does_not_go_to_another_spoolman(self):
+        self.syncer().sync()
+        self.orca_saves("Geeetech PLA Marble", filament_flow_ratio="0.91")
+        other = {**filament(2, "Acme", "Acme PLA Blue", "PLA"), "registered": "2020-05-05T05:05:05Z"}
+        self.spoolman = FakeSpoolman([filament(1, "Acme", "Acme PLA Red", "PLA"), other])
+        report = self.syncer().sync()
+        self.assertEqual(self.spoolman.patches, [])
+        self.assertIn("Flow ratio", report.summary())
+
     def test_edit_of_a_setting_spoolman_does_not_hold_stays_in_the_preset(self):
         self.syncer().sync()
         self.orca_saves("Geeetech PLA Marble", filament_start_gcode="; my start")
