@@ -95,8 +95,21 @@
       "detail": "REFUSED: reviewer: Criterion 3: the main case, a preset selected in a filament slot, has no recorded confirmation in a real OrcaSlicer 2.6 build. The only live check in PR #68 was made 'while the preset was open but in no slot', which is a different setup from the issue's reproduction and from what must hold. No documented exception covers this.; reviewer: Criterion 3: the named test only checks that import_into_orca copies the new values into a stand-in for the open preset and keeps unsaved edits. It does not change another setting, save, and check that Spoolman keeps the synced value and get"
     }
   ],
-  "comments": [],
-  "closed": null,
+  "comments": [
+    {
+      "kind": "own-done",
+      "url": "https://github.com/Igloczek/spoolman-for-orcaslicer/issues/66#issuecomment-8092078578",
+      "release": "v0.3.0",
+      "at": "2026-12-26T11:41:14Z"
+    }
+  ],
+  "closed": {
+    "at": "2026-12-26T11:41:14Z",
+    "reason": "completed",
+    "own": true,
+    "comment": "https://github.com/Igloczek/spoolman-for-orcaslicer/issues/66#issuecomment-8092078578",
+    "release": "v0.3.0"
+  },
   "history": [
     {
       "at": "2026-12-25T21:02:55Z",
@@ -187,6 +200,11 @@
       "at": "2026-12-26T11:41:12Z",
       "by": "workflow:f9841d303d42c0c840855d921679b138",
       "action": "about to post own-done"
+    },
+    {
+      "at": "2026-12-26T11:41:16Z",
+      "by": "workflow:f9841d303d42c0c840855d921679b138",
+      "action": "own-done"
     }
   ],
   "own": {
