@@ -51,6 +51,8 @@ class RawServer:
                 while not lines or lines[-1].strip():
                     lines.append(self.rfile.readline())
                 requests.append(b"".join(lines).decode())
+                body = next((int(line[15:]) for line in lines if line.lower().startswith(b"content-length:")), 0)
+                self.rfile.read(body)  # closing with it unread resets the connection, and Windows drops the answer
                 self.wfile.write(answer)
 
         self.server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), Handler)
