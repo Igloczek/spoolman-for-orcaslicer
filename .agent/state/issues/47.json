@@ -33,6 +33,11 @@
           "test": "tests.test_extruder_variants.VariantEdits.test_an_unsent_edit_does_not_go_to_another_spoolman"
         }
       ]
+    },
+    {
+      "id": "single-value-test",
+      "summary": "Test with a single value (#73): an unsent edit is not written to another Spoolman server and the message names it. It fails on 0.2.4, which writes flow ratio 0.91 to the other server's filament 2, and passes on 0.3.0. Results: https://github.com/Igloczek/spoolman-for-orcaslicer/pull/73",
+      "status": "open"
     }
   ],
   "positions": [
@@ -114,6 +119,11 @@
       "at": "2026-12-26T08:42:21Z",
       "by": "workflow:d214a144070da77fec741786a0959974",
       "action": "position"
+    },
+    {
+      "at": "2026-12-26T11:33:15Z",
+      "by": "Build #37",
+      "action": "item add single-value-test"
     }
   ],
   "own": {
