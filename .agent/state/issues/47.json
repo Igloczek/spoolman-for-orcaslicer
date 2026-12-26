@@ -148,6 +148,11 @@
       "at": "2026-12-26T11:33:58Z",
       "by": "Build #37",
       "action": "item set single-value-test"
+    },
+    {
+      "at": "2026-12-26T11:34:12Z",
+      "by": "Build #37",
+      "action": "exception dropped"
     }
   ],
   "own": {
@@ -162,12 +167,6 @@
       "by": "workflow:20206e662b43e102343f58003d62f2a8/agent",
       "text": "If a spool on the new server gets the same preset name, an edit made after the address change can reach its filament until you restart OrcaSlicer.",
       "documented": "https://github.com/Igloczek/spoolman-for-orcaslicer/blob/main/.agent/decisions/2026-12-25-edits-belong-to-the-filaments-they-were-made-for.md"
-    },
-    {
-      "at": "2026-12-26T08:35:23Z",
-      "by": "Build #37",
-      "text": "An edit left unsent in 0.2.4 or older, with the Spoolman address changed to another server before the first sync after the update, reaches the filament there with the same spool and filament number (with one preset per filament: the same filament number). It can only happen once, around the update. Way out: after updating, sync once before changing the address.",
-      "documented": "https://github.com/Igloczek/spoolman-for-orcaslicer/blob/b021af94c0d41ae70ce9bc0fa799c3b25967fd68/.agent/decisions/2026-12-25-edits-belong-to-the-filaments-they-were-made-for.md"
     }
   ]
 }
