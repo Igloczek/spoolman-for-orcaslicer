@@ -23,6 +23,7 @@
 - A plugin preset saved over another one with "Save As" keeps the first one's id, so the edit is named and undone. Way out: set the values in the spool's own preset.
 - A name that passed on in several syncs without a restart: an edit for the same filament can be refused. Way out: restart, then change it again.
 - After a name passed on, a second window that saves only old values can cause a "not saved" message although nothing was edited. Restarting that window ends it.
+- State from 0.2.4 or older has no `registered` times until the first sync (#47). If an edit is still unsent then and the Spoolman address was changed to another server before that sync, the edit reaches the filament there that has the same spool and filament number (with one preset per filament: the same filament number). It can only happen once, around the update. Way out: after updating, sync once before changing the address. Reproduced only with the tests' fake Spoolman.
 - 0.2.4 drops `meant_for` when it syncs, and has these bugs itself.
 
 **Rejected:** recognising the server by its address (a new IP would drop edits, a reused one would misdirect them), and checking only in `push_saved` (the next sync would still send the edit).
