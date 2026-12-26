@@ -17,6 +17,7 @@
 - A spool number means another filament but gets the same preset name (another server, or a spool moved to a filament with the same visible name): an edit made before OrcaSlicer restarts reaches the new filament. Way out: restart OrcaSlicer after such a change.
 - After a sync has replaced the presets of another server, an edit of an old one that is still loaded is neither sent nor named. The changelog and README say to restart first.
 - An edit of a filament whose last spool is archived is named, not sent. 0.2.4 sent it on a save. Way out: enter it in Spoolman.
+- With one preset per spool, a shared edit was sent only halfway, and then the edited filament's last active spool is archived (#52): the profile's filaments it hadn't reached never get it. "Not saved to Spoolman" names the edited preset once, not those filaments. Way out: enter the value in Spoolman for them. Reproduced only with the tests' fake Spoolman.
 - A setting without a Spoolman field, edited in a preset loaded before its shared profile got another first filament, is dropped: the file can't tell it from the earlier filament's own values, such as the colour. Way out: restart, then change it again.
 - A plugin preset saved over another one with "Save As" keeps the first one's id, so the edit is named and undone. Way out: set the values in the spool's own preset.
 - A name that passed on in several syncs without a restart: an edit for the same filament can be refused. Way out: restart, then change it again.
