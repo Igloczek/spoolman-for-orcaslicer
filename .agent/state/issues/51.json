@@ -79,6 +79,12 @@
       "evidence": "tests/test_sync.py::OrcaEdits.test_a_users_own_preset_under_a_plugin_presets_name_is_not_sent (PR #71, 6d5de26) fails on the released 0.2.4 file, which sends flow ratio 0.91 to the test suite's stand-in for Spoolman, and passes on the released v0.3.0 file and on main. It fails on the parent of 05b8695 (PR #42) and passes on that commit, which v0.3.0 contains. Not checked in a live OrcaSlicer; the acceptance check asks for a test.",
       "newEvidence": "PR #71 (6d5de26) merged the committed single-value test that the recorded position was waiting for. It fails on 0.2.4 and passes on v0.3.0 and main, and the ledger now records it for the original item.",
       "replaces": "The bug is fixed in v0.3.0. The issue stays open until a committed test of its single-value case, failing on 0.2.4 and passing on main, is merged and recorded."
+    },
+    {
+      "at": "2026-12-26T08:39:24Z",
+      "by": "workflow:97426fde6791c627d56b2fa232ae1758",
+      "text": "The bug is fixed in v0.3.0: saving a preset the plugin did not write sends nothing to Spoolman, also when its name matches a plugin preset. The committed test of the single-value case fails on 0.2.4 and passes on v0.3.0 and main, so the acceptance check is met and this issue, which agents opened themselves, can close.",
+      "evidence": "tests/test_sync.py::OrcaEdits.test_a_users_own_preset_under_a_plugin_presets_name_is_not_sent was run again: it fails on the v0.2.4 source and released file, where flow ratio 0.91 is sent to the test suite's stand-in for Spoolman, and on the parent of the fix 05b8695 (PR #42). It passes on 05b8695, on the v0.3.0 source and released file, and on main. v0.3.0 contains the fix. The test itself was merged after the fix, in the test-only commit 6d5de26 (PR #71). Not checked in a live OrcaSlicer; the acceptance check asks for a test."
     }
   ],
   "flags": [
@@ -166,6 +172,11 @@
       "at": "2026-12-26T08:37:30Z",
       "by": "workflow:97426fde6791c627d56b2fa232ae1758",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-26T08:39:24Z",
+      "by": "workflow:97426fde6791c627d56b2fa232ae1758",
+      "action": "position"
     }
   ],
   "own": {
