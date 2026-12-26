@@ -82,8 +82,21 @@
       "detail": "REFUSED: reviewer: Point 3: one path to the original problem is still open, and it is not in the documented exceptions. State from 0.2.4 or older has no `registered` times. In `src/spoolman_for_orcaslicer/sync.py`, `state()` fills `meant_for` with `None` times, and `in_common()` then compares only the filament id. Suppose a user has an unsent edit, updates the plugin, and changes the address to another server before a first sync has added the times. If that server has the same spool number with the same filament number, the preset is not treated as a stranger. `untold` does not apply either, b"
     }
   ],
-  "comments": [],
-  "closed": null,
+  "comments": [
+    {
+      "kind": "own-done",
+      "url": "https://github.com/Igloczek/spoolman-for-orcaslicer/issues/47#issuecomment-8092171695",
+      "release": "v0.3.0",
+      "at": "2026-12-26T11:46:06Z"
+    }
+  ],
+  "closed": {
+    "at": "2026-12-26T11:46:06Z",
+    "reason": "completed",
+    "own": true,
+    "comment": "https://github.com/Igloczek/spoolman-for-orcaslicer/issues/47#issuecomment-8092171695",
+    "release": "v0.3.0"
+  },
   "history": [
     {
       "at": "2026-12-24T20:32:20Z",
@@ -179,6 +192,11 @@
       "at": "2026-12-26T11:46:04Z",
       "by": "workflow:7cec68eb5ddfb96444a5faf5051aa378",
       "action": "about to post own-done"
+    },
+    {
+      "at": "2026-12-26T11:46:08Z",
+      "by": "workflow:7cec68eb5ddfb96444a5faf5051aa378",
+      "action": "own-done"
     }
   ],
   "own": {
