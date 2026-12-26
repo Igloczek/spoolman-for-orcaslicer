@@ -182,6 +182,11 @@
       "at": "2026-12-26T11:40:09Z",
       "by": "workflow:f9841d303d42c0c840855d921679b138",
       "action": "position"
+    },
+    {
+      "at": "2026-12-26T11:41:12Z",
+      "by": "workflow:f9841d303d42c0c840855d921679b138",
+      "action": "about to post own-done"
     }
   ],
   "own": {
@@ -197,5 +202,11 @@
       "text": "A preset saved while a sync runs, after the sync wrote its file and before OrcaSlicer 2.6 has loaded it (about 6 s with 120 spools), sends the old value back to Spoolman. Way out: enter the value in Spoolman again and sync. This replaces the 'saved before its new version is loaded' part of the acceptance check.",
       "documented": "https://github.com/Igloczek/spoolman-for-orcaslicer/blob/6d5de26a8c9dd3984bb1c7cba4cf6826364cefde/.agent/decisions/2026-12-25-edits-belong-to-the-filaments-they-were-made-for.md"
     }
-  ]
+  ],
+  "pending": {
+    "f9841d303d42c0c840855d921679b138:own-done": {
+      "hash": "1608b996a5216cac",
+      "at": "2026-12-26T11:41:10Z"
+    }
+  }
 }
