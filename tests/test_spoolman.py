@@ -20,6 +20,7 @@ class Server:
     def __init__(self, status: int, body: bytes):
         class Handler(BaseHTTPRequestHandler):
             def answer(self):
+                self.rfile.read(int(self.headers.get("Content-Length", 0)))  # as in RawServer: unread, it resets
                 self.send_response(status)
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
