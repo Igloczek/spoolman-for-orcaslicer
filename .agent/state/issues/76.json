@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "repo": "Igloczek/spoolman-for-orcaslicer",
+  "issue": 76,
+  "title": "A copy of a plugin preset the user saved is overwritten without a message when a live rename gives a spool exactly the copy's name.",
+  "kind": "issue",
+  "reporter": "Igloczek",
+  "affectedUsers": [],
+  "owner": null,
+  "resolution": "fix",
+  "problem": "A copy of a plugin preset the user saved is overwritten without a message when a live rename gives a spool exactly the copy's name.",
+  "acceptance": "A test that fails before the fix: with live renames, a user's copy of a plugin preset (same filament id) whose name a spool gets next stays unchanged after the sync, and the spool still has a preset or the sync names the one in the way.",
+  "items": [
+    {
+      "id": "original",
+      "summary": "A copy of a plugin preset the user saved is overwritten without a message when a live rename gives a spool exactly the copy's name.",
+      "status": "open"
+    }
+  ],
+  "positions": [],
+  "flags": [],
+  "comments": [],
+  "closed": null,
+  "history": [
+    {
+      "at": "2026-12-31T08:32:59Z",
+      "by": "Chief of staff",
+      "action": "init"
+    }
+  ]
+}
