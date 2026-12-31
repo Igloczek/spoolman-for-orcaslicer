@@ -251,7 +251,11 @@ def adopt_stray_presets(folder: Path) -> list[str]:
         target = folder / BASE_FOLDER / stray.name
         if not written_by_us(target):
             continue  # a preset of the user's has this name in base/: leave both alone
-        newer = target.exists() and (is_blank(target) or stray.stat().st_mtime > target.stat().st_mtime)
+        try:
+            blank = is_blank(target)
+        except OSError:
+            continue  # locked just now: the next sync moves it
+        newer = target.exists() and (blank or stray.stat().st_mtime > target.stat().st_mtime)
         info, target_info = stray.with_suffix(".info"), target.with_suffix(".info")
         if not target.exists():
             if info.exists():

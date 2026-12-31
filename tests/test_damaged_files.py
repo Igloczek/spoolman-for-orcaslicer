@@ -200,6 +200,22 @@ class DamagedState(Damaged):
         self.assertEqual(self.profile(self.NAME)["filament_flow_ratio"], ["0.91"])
         self.assertEqual(self.profile(self.NAME)["filament_start_gcode"], GCODE)
 
+    def test_only_a_locked_file_that_may_be_a_spools_preset_stops_the_recovery(self):
+        self.syncer().sync()
+        self.edit(filament_start_gcode=GCODE)
+        for name in ("Mine", "SUNLU PLA Black copy · 500 g"):
+            (self.files / f"{name}.json").write_text('{"filament_id": "P123"}', encoding="utf-8")
+        self.weigh(450.0)
+        self.state.write_bytes(b"\0")
+        with unreadable(f"{self.NAME}.json"), self.assertRaisesRegex(PermissionError, self.NAME):
+            self.syncer().sync()
+        self.assertEqual(self.state.read_bytes(), b"\0")
+        for name in ("Mine", "SUNLU PLA Black copy · 500 g"):
+            with self.subTest(name=name), unreadable(f"{name}.json"):
+                self.state.write_bytes(b"\0")
+                self.assertEqual(len(self.syncer().sync().errors), 1)  # the damaged state
+                self.assertEqual(self.profile(self.NAME)["filament_start_gcode"], GCODE)
+
     def test_a_locked_state_file_still_stops_the_sync(self):
         self.syncer().sync()
         with unreadable(self.state.name), self.assertRaises(PermissionError):
@@ -230,6 +246,18 @@ class DamagedPreset(Damaged):
                     self.assertEqual(len(errors), 1)
                     self.assertIn(f"{path.name} can't be read", errors[0])
                     self.assertEqual(path.read_bytes(), raw)
+
+    def test_a_preset_locked_while_its_stray_copy_is_moved_stops_no_other(self):
+        self.syncer().sync()
+        path = self.files / f"{self.NAME}.json"
+        stray = self.profiles / path.name
+        stray.write_bytes(path.read_bytes())
+        self.spoolman.data[1]["filament"]["density"] = 1.3
+        with unreadable(path.name, reads_before=2):
+            self.assertEqual(self.syncer().sync().updated, ["SUNLU PLA Red"])
+        self.assertTrue(stray.exists() and path.exists())
+        self.assertEqual(self.syncer().sync().errors, [])
+        self.assertFalse(stray.exists())
 
     def test_an_empty_one_does_not_replace_a_good_copy_in_the_folder_root(self):
         self.syncer().sync()

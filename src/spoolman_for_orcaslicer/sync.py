@@ -237,7 +237,16 @@ class Syncer:
         """The sync state made again from the plugin's presets, after its file was damaged. What the user changed
         in a preset can't be told from what a sync wrote, so every setting without a Spoolman field counts as
         changed and stays. A synced one that differs from Spoolman stays too, and the sync names it."""
-        files = {path.stem: read_preset(path) for path in (self.folder / BASE_FOLDER).glob("*.json")}
+
+        def may_be_of(target: Target, name: str) -> bool:
+            return is_name_of(target, name) or (self.per_spool and is_earlier_name_of(target, name))
+
+        # One of these that can't be read stops the sync: with a new state its edits would be lost.
+        files = {
+            path.stem: read_preset(path)
+            for path in (self.folder / BASE_FOLDER).glob("*.json")
+            if any(may_be_of(t, path.stem) for t in targets)
+        }
         ours = {name: saved for name, saved in files.items() if saved and has_our_id(saved)}
         state = {}
         for target in targets:
@@ -245,8 +254,8 @@ class Syncer:
             # leaves several, none is touched, and the spool gets a new preset.
             same_id = [n for n, saved in ours.items() if saved["filament_id"] == target.filament_id]
             named = [n for n in same_id if n == target.name] or [n for n in same_id if is_name_of(target, n)]
-            if not named and self.per_spool:
-                named = [n for n in same_id if is_earlier_name_of(target, n)]
+            if not named:
+                named = [n for n in same_id if may_be_of(target, n)]
             if not named and target.key.startswith("profile:") and target.name in ours:
                 # The id of a filament that led the shared profile before, unless it is that filament's own preset.
                 holder = ours[target.name]["filament_id"]
