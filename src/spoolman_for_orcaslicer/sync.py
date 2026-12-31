@@ -16,13 +16,16 @@ from .edits import Edits, before_writing, equal, in_old_memory, opened, remember
 from .files import read_json, read_own_json, write_json
 from .lock import one_window
 from .log import log
-from .naming import Target, in_common, is_name_of, recipients, targets_for, unique_names
+from .naming import Target, in_common, is_earlier_name_of, is_name_of, recipients, targets_for, unique_names
 from .presets import (
+    BASE_FOLDER,
     adopt_stray_presets,
     build_preset,
     edits_in,
+    has_our_id,
     is_ours,
     merge,
+    not_ours,
     preset_path,
     read_preset,
     remove_preset,
@@ -39,6 +42,12 @@ LOST_NOTE = (
     "Not saved to Spoolman (this preset's filament has no active spool, has changed, or no longer "
     "shares its settings; to keep the value, enter it in Spoolman)"
 )
+DAMAGED_NOTE = (
+    "The plugin's record of the last sync (state.json) was damaged, so it was made again from your presets. "
+    "Settings you changed in OrcaSlicer stay; vendor, material and colour are the ones in Spoolman"
+)
+# What Spoolman's own fields always decide when it isn't known who changed a preset.
+SPOOLMANS = ("filament_type", "filament_vendor", "default_filament_colour")
 
 
 @dataclass
@@ -96,6 +105,15 @@ class Report:
         if self.needs_restart:
             sections.append("Restart OrcaSlicer to load the changes." + (f"\n{self.note}" if self.note else ""))
         return "\n\n".join(sections)
+
+
+def well_formed(state: dict) -> bool:
+    """Whether the sync state is what the plugin writes, as far as a sync relies on it."""
+    kinds = {"name": str, **dict.fromkeys(("built", "writing", "file", "own", "sessions", "meant_for"), dict)}
+    return all(
+        isinstance(entry, dict) and all(isinstance(entry[k], kind) for k, kind in kinds.items() if k in entry)
+        for entry in state.values()
+    )
 
 
 def preset_id(entry: dict) -> str | None:
@@ -191,8 +209,12 @@ class Syncer:
     def state(self) -> dict:
         """The sync state. A rename that broke off after OrcaSlicer had deleted the old preset is done, and so
         is a new preset whose file is there. "meant_for" says for each id a preset's file can have which
-        filaments its edits are for; versions without it stored only who got them."""
-        state = read_own_json(self.state_path) or {}
+        filaments its edits are for; versions without it stored only who got them. A damaged one is empty here,
+        until a sync has made it again (`recovered`)."""
+        state = read_own_json(self.state_path)
+        self.damaged = self.state_path.exists() if state is None else not well_formed(state)
+        if state is None or self.damaged:
+            return {}
         for key, entry in state.items():
             if "meant_for" not in entry:
                 fids = entry.get("shares_with") or ([int(key)] if key.isdigit() else [])
@@ -208,6 +230,39 @@ class Syncer:
                 if old is None or not belongs(entry, old):
                     entry["name"] = new
                     del entry["renaming"]
+        return state
+
+    def recovered(self, targets: list[Target]) -> dict:
+        """The sync state made again from the plugin's presets, after its file was damaged. What the user changed
+        in a preset can't be told from what a sync wrote, so every setting without a Spoolman field counts as
+        changed and stays. A synced one that differs from Spoolman stays too, and the sync names it."""
+        files: dict[str, list[tuple[Path, dict]]] = {}
+        for path in (self.folder / BASE_FOLDER).glob("*.json"):
+            saved = read_preset(path)
+            if saved and has_our_id(saved):
+                files.setdefault(saved["filament_id"], []).append((path, saved))
+        state = {}
+        for target in targets:
+            # Any other name is a copy the user saved.
+            named = [f for f in files.get(target.filament_id, []) if is_earlier_name_of(target, f[0].stem)]
+            if not named:
+                continue
+            path, saved = max(named, key=lambda f: f[0].stat().st_mtime)
+            try:
+                built, parent = build_preset(self.catalog, target.filament, path.stem, target.filament_id, self.version)
+            except SpoolmanError:  # the sync reports it
+                built, parent = {}, None
+            state[target.key] = {
+                "name": path.stem,
+                "parent": parent,
+                "built": {
+                    **{k: None for k in saved if k not in SYNCED and k not in SPOOLMANS},
+                    **{k: v for k, v in built.items() if k in SYNCED},
+                    "filament_id": target.filament_id,
+                },
+                "shares_with": target.shares_with,
+                "meant_for": {target.filament_id: target.meant_for},
+            }
         return state
 
     def save_state(self, state: dict) -> None:
@@ -343,6 +398,9 @@ class Syncer:
         self.folder.mkdir(parents=True, exist_ok=True)
         replaced = adopt_stray_presets(self.folder)
         targets = targets_for(spools, self.per_spool)
+        if self.damaged:
+            state = self.recovered(targets)
+            report.errors.append(DAMAGED_NOTE)
         # A filament that joins or leaves a shared profile gets another key, and may keep its preset.
         keys = {t.key for t in targets}
         for target in targets:
@@ -410,10 +468,7 @@ class Syncer:
                     report.stale += 1
                 for checked in {path, old_path}:
                     if not is_ours(checked):
-                        raise SpoolmanError(
-                            f"{checked.name} is a preset of yours, not a Spoolman one; "
-                            "rename it to let the plugin manage this spool"
-                        )
+                        raise SpoolmanError(not_ours(checked))
                 there = read_preset(old_path)
                 saved, edits = found.get(target.key) or (there if for_same_filament(state, there, target) else None, [])
                 built, parent, preset = build(name, saved, edits)
