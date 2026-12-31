@@ -94,6 +94,15 @@ def is_name_of(target: Target, name: str) -> bool:
     return own.name == name
 
 
+GRAMS = re.compile(r" · \d+ g$")
+
+
+def is_earlier_name_of(target: Target, name: str) -> bool:
+    """Whether the name is the target's, also with other grams left."""
+    grams = GRAMS.search(name)
+    return is_name_of(replace(target, name=GRAMS.sub("", target.name) + (grams.group() if grams else "")), name)
+
+
 def unique_names(
     targets: list[Target],
     taken: set[str] = frozenset(),

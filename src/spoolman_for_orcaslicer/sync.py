@@ -16,13 +16,16 @@ from .edits import Edits, before_writing, equal, in_old_memory, opened, remember
 from .files import read_json, read_own_json, write_json
 from .lock import one_window
 from .log import log
-from .naming import Target, in_common, is_name_of, recipients, targets_for, unique_names
+from .naming import Target, in_common, is_earlier_name_of, is_name_of, recipients, targets_for, unique_names
 from .presets import (
+    BASE_FOLDER,
     adopt_stray_presets,
     build_preset,
     edits_in,
+    has_our_id,
     is_ours,
     merge,
+    not_ours,
     preset_path,
     read_preset,
     remove_preset,
@@ -39,6 +42,13 @@ LOST_NOTE = (
     "Not saved to Spoolman (this preset's filament has no active spool, has changed, or no longer "
     "shares its settings; to keep the value, enter it in Spoolman)"
 )
+DAMAGED_NOTE = (
+    "The plugin's record of the last sync (state.json) was damaged, so it was made again from your presets. "
+    "Settings you changed in OrcaSlicer stay; vendor, material and colour are the ones in Spoolman. "
+    "If a spool got a new preset, what you changed is in its old one"
+)
+# What Spoolman's own fields always decide when it isn't known who changed a preset.
+SPOOLMANS = ("filament_type", "filament_vendor", "default_filament_colour")
 
 
 @dataclass
@@ -96,6 +106,15 @@ class Report:
         if self.needs_restart:
             sections.append("Restart OrcaSlicer to load the changes." + (f"\n{self.note}" if self.note else ""))
         return "\n\n".join(sections)
+
+
+def well_formed(state: dict) -> bool:
+    """Whether the sync state is what the plugin writes, as far as a sync relies on it."""
+    kinds = {"name": str, **dict.fromkeys(("built", "writing", "file", "own", "sessions", "meant_for"), dict)}
+    return all(
+        isinstance(entry, dict) and all(isinstance(entry[k], kind) for k, kind in kinds.items() if k in entry)
+        for entry in state.values()
+    )
 
 
 def preset_id(entry: dict) -> str | None:
@@ -191,8 +210,12 @@ class Syncer:
     def state(self) -> dict:
         """The sync state. A rename that broke off after OrcaSlicer had deleted the old preset is done, and so
         is a new preset whose file is there. "meant_for" says for each id a preset's file can have which
-        filaments its edits are for; versions without it stored only who got them."""
-        state = read_own_json(self.state_path) or {}
+        filaments its edits are for; versions without it stored only who got them. A damaged one is empty here,
+        until a sync has made it again (`recovered`)."""
+        state = read_own_json(self.state_path)
+        self.damaged = self.state_path.exists() if state is None else not well_formed(state)
+        if state is None or self.damaged:
+            return {}
         for key, entry in state.items():
             if "meant_for" not in entry:
                 fids = entry.get("shares_with") or ([int(key)] if key.isdigit() else [])
@@ -208,6 +231,54 @@ class Syncer:
                 if old is None or not belongs(entry, old):
                     entry["name"] = new
                     del entry["renaming"]
+        return state
+
+    def recovered(self, targets: list[Target]) -> dict:
+        """The sync state made again from the plugin's presets, after its file was damaged. What the user changed
+        in a preset can't be told from what a sync wrote, so every setting without a Spoolman field counts as
+        changed and stays. A synced one that differs from Spoolman stays too, and the sync names it."""
+
+        def may_be_of(target: Target, name: str) -> bool:
+            return is_name_of(target, name) or (self.per_spool and is_earlier_name_of(target, name))
+
+        # One of these that can't be read stops the sync: with a new state its edits would be lost.
+        files = {
+            path.stem: read_preset(path)
+            for path in (self.folder / BASE_FOLDER).glob("*.json")
+            if any(may_be_of(t, path.stem) for t in targets)
+        }
+        ours = {name: saved for name, saved in files.items() if saved and has_our_id(saved)}
+        state = {}
+        for target in targets:
+            # Any other name is a copy the user saved. So may be one that differs in the grams only: where that
+            # leaves several, none is touched, and the spool gets a new preset.
+            same_id = [n for n, saved in ours.items() if saved["filament_id"] == target.filament_id]
+            named = [n for n in same_id if n == target.name] or [n for n in same_id if is_name_of(target, n)]
+            if not named:
+                named = [n for n in same_id if may_be_of(target, n)]
+            if not named and target.key.startswith("profile:") and target.name in ours:
+                # The id of a filament that led the shared profile before, unless it is that filament's own preset.
+                holder = ours[target.name]["filament_id"]
+                if not any(t.filament_id == holder and is_name_of(t, target.name) for t in targets):
+                    named = [target.name]
+            if len(named) != 1:
+                continue
+            name, saved = named[0], ours[named[0]]
+            try:
+                built, parent = build_preset(self.catalog, target.filament, name, target.filament_id, self.version)
+            except SpoolmanError:  # the sync reports it
+                built, parent = dict.fromkeys(saved), None
+            state[target.key] = {
+                "name": name,
+                "parent": parent,
+                "built": {
+                    **{k: None for k in saved if k not in SYNCED and k not in SPOOLMANS},
+                    **{k: v for k, v in built.items() if k in SYNCED},
+                    "filament_id": saved["filament_id"],
+                },
+                "shares_with": target.shares_with,
+                "meant_for": dict.fromkeys((saved["filament_id"], target.filament_id), target.meant_for),
+            }
         return state
 
     def save_state(self, state: dict) -> None:
@@ -343,6 +414,9 @@ class Syncer:
         self.folder.mkdir(parents=True, exist_ok=True)
         replaced = adopt_stray_presets(self.folder)
         targets = targets_for(spools, self.per_spool)
+        if self.damaged:
+            state = self.recovered(targets)
+            report.errors.append(DAMAGED_NOTE)
         # A filament that joins or leaves a shared profile gets another key, and may keep its preset.
         keys = {t.key for t in targets}
         for target in targets:
@@ -410,10 +484,7 @@ class Syncer:
                     report.stale += 1
                 for checked in {path, old_path}:
                     if not is_ours(checked):
-                        raise SpoolmanError(
-                            f"{checked.name} is a preset of yours, not a Spoolman one; "
-                            "rename it to let the plugin manage this spool"
-                        )
+                        raise SpoolmanError(not_ours(checked))
                 there = read_preset(old_path)
                 saved, edits = found.get(target.key) or (there if for_same_filament(state, there, target) else None, [])
                 built, parent, preset = build(name, saved, edits)
@@ -567,7 +638,8 @@ class Syncer:
                 entry["sessions"][self.session]["holds"] = {
                     k: v for k, v in ours.items() if equal(k, v, imported[name][k]) and not equal(k, v, file[k])
                 }
-        self.save_state(state)
+        if not self.damaged:
+            self.save_state(state)
 
     @staticmethod
     def names(state: dict) -> set[str]:

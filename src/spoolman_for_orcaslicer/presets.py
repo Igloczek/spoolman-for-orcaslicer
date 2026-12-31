@@ -2,16 +2,27 @@
 
 from __future__ import annotations
 
+import re
+import sys
 import time
 from pathlib import Path
 from typing import Any
 
 from .catalog import Catalog, closest_system_profile
 from .config import EXTRA_PREFIX, ID_PREFIX, NOT_COPIED, OURS, PERCENTS, PLATE_TEMPS, SYNCED
-from .files import json_object, legacy_encoding, read_file, write_json
+from .files import is_blank, json_object, legacy_encoding, put_in_place, read_file, write_json
 from .naming import material_of, vendor_of, without_plus
 from .spoolman import SpoolmanError
 from .values import as_setting, canonical, decode_extra
+
+
+def one_line(key: str, value: Any) -> str:
+    """A value from Spoolman as a preset holds it. OrcaSlicer puts text settings into custom G-code as they are,
+    where a line break would start a command. Only settings that are text of their own (notes) keep theirs."""
+    text = as_setting(value)
+    if key in SYNCED and SYNCED[key][1] == "text":
+        return text
+    return re.sub(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]+", " ", text).strip()
 
 
 def build_preset(catalog: Catalog, filament: dict, name: str, filament_id: str, version: str) -> tuple[dict, str]:
@@ -34,12 +45,13 @@ def build_preset(catalog: Catalog, filament: dict, name: str, filament_id: str, 
 
     def put(key: str, value: Any) -> None:
         if value is not None and value != "":
-            preset[key] = [as_setting(value)]
+            preset[key] = [one_line(key, value)]
 
     put("filament_type", material)
     put("filament_vendor", vendor_of(filament) or None)
-    if filament.get("color_hex"):
-        put("default_filament_colour", "#" + filament["color_hex"][:6].upper())
+    colour = str(filament.get("color_hex") or "")[:6]
+    if re.fullmatch("[0-9A-Fa-f]+", colour):
+        put("default_filament_colour", "#" + colour.upper())
     put("filament_density", filament.get("density"))
     put("filament_diameter", filament.get("diameter"))
     if filament.get("price") and filament.get("weight"):
@@ -59,7 +71,7 @@ def build_preset(catalog: Catalog, filament: dict, name: str, filament_id: str, 
             continue
         if isinstance(value, list):
             if any(str(v).strip('"') for v in value):
-                preset[setting] = [str(v) for v in value]
+                preset[setting] = [one_line(setting, str(v)) for v in value]
         elif not (isinstance(value, str) and value.strip('"') == ""):
             put(setting, f"{as_setting(value)}%" if setting in PERCENTS else value)
     preset.update(
@@ -124,7 +136,7 @@ def write_info(path: Path, info: dict[str, str]) -> None:
         encoding="utf-8",
         errors="surrogateescape",
     )
-    tmp.replace(path)
+    put_in_place(tmp, path)
 
 
 # OrcaSlicer keeps a user preset without a parent (every preset of this plugin) in this subfolder of
@@ -134,8 +146,16 @@ BASE_FOLDER = "base"
 
 
 def preset_path(folder: Path, name: str) -> Path:
-    """The file of a preset in the user filament folder, refusing any name that would land elsewhere."""
+    """The file of a preset in the user filament folder, refusing any name that would land elsewhere or that
+    no file can have."""
     base = folder / BASE_FOLDER
+    longest = f"{name}.json.tmp"
+    # Linux counts bytes, Windows and macOS characters.
+    if len(longest.encode("utf-8", "replace") if sys.platform == "linux" else longest) > 255:
+        raise SpoolmanError(
+            f"The preset name {name[:60]}… is too long for a file; "
+            "check this spool's name, vendor and remaining weight in Spoolman"
+        )
     path = base / f"{name}.json"
     if path.resolve().parent != base.resolve():
         raise SpoolmanError(f"Refusing unsafe preset name {name!r}")
@@ -164,22 +184,39 @@ def has_our_id(preset: dict) -> bool:
 
 
 def written_by_us(path: Path) -> bool:
-    """True for a missing file or one this plugin wrote; never a preset the user made, or one that
-    can't be read."""
+    """True for a missing or blank file or one this plugin wrote; never a preset the user made, or one
+    that can't be read."""
     if not path.exists():
         return True
     try:
         data = read_preset(path)
+        return is_blank(path) if data is None else has_our_id(data)
     except OSError:
         return False
-    return data is not None and has_our_id(data)
+
+
+def root_copy(path: Path) -> Path:
+    return path.parent.parent / path.name if path.parent.name == BASE_FOLDER else path
 
 
 def is_ours(path: Path) -> bool:
     """True when the plugin may write or remove this preset: no preset of the user's has its name,
     neither in base/ nor in the folder root (OrcaSlicer would load one instead of the other)."""
-    root_copy = path.parent.parent / path.name if path.parent.name == BASE_FOLDER else path
-    return written_by_us(path) and written_by_us(root_copy)
+    return written_by_us(path) and written_by_us(root_copy(path))
+
+
+def not_ours(path: Path) -> str:
+    """Why the plugin may not write this preset."""
+    try:
+        whole = all(read_preset(p) is not None or not p.exists() or is_blank(p) for p in (path, root_copy(path)))
+    except OSError:
+        whole = False
+    if whole:
+        return f"{path.name} is a preset of yours, not a Spoolman one; rename it to let the plugin manage this spool"
+    return (
+        f"{path.name} can't be read, so it was left alone: another program is using it, or it is damaged. Sync "
+        "again; if this stays, repair or delete the file in OrcaSlicer's user filament folder"
+    )
 
 
 def marked_for_upload(info: dict[str, str]) -> dict[str, str]:
@@ -190,7 +227,7 @@ def copy_file(source: Path, target: Path) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
     tmp = target.with_name(target.name + ".tmp")
     tmp.write_bytes(source.read_bytes())
-    tmp.replace(target)
+    put_in_place(tmp, target)
 
 
 def adopt_stray_presets(folder: Path) -> list[str]:
@@ -214,7 +251,11 @@ def adopt_stray_presets(folder: Path) -> list[str]:
         target = folder / BASE_FOLDER / stray.name
         if not written_by_us(target):
             continue  # a preset of the user's has this name in base/: leave both alone
-        newer = target.exists() and stray.stat().st_mtime > target.stat().st_mtime
+        try:
+            blank = is_blank(target)
+        except OSError:
+            continue  # locked just now: the next sync moves it
+        newer = target.exists() and (blank or stray.stat().st_mtime > target.stat().st_mtime)
         info, target_info = stray.with_suffix(".info"), target.with_suffix(".info")
         if not target.exists():
             if info.exists():

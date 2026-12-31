@@ -2,6 +2,16 @@
 
 All notable changes are documented here. This project follows Semantic Versioning.
 
+## Unreleased
+
+### Fixed
+
+- **Your own settings survive a damaged sync record.** After a crash or a power loss the plugin's `state.json` could be unreadable, and the next sync quietly put settings without a Spoolman field, such as a start G-code you had changed in a plugin preset, back to the profile's. They now stay, and the sync tells you what happened.
+- **An empty preset file no longer blocks its spool.** The plugin writes a preset that a power loss left empty again. One that has content but can't be read is left alone, and the message now says that instead of calling it a preset of yours.
+- **Files are less likely to end up damaged:** the plugin makes sure each one is on the disk before it replaces the old one.
+- **One spool with an impossible remaining weight or a far too long name no longer stops the sync of all others.** The message names the spool to correct.
+- **Line breaks in a Spoolman vendor name no longer get into presets,** where a printer profile that uses the vendor in its G-code would have sent the next line to the printer. Colours are taken only when they are hex digits.
+
 ## 0.3.0 - 2026-12-26
 
 Flow ratio, pressure advance, nozzle temperature and retraction edited in OrcaSlicer now reach Spoolman with every profile.

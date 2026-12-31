@@ -1440,7 +1440,7 @@ class Encoding(SpoolProfiles):
         with unreadable(self.state.name), self.assertRaises(PermissionError):
             self.syncer().sync()
         with unreadable(path.name):
-            self.assertIn("preset of yours", self.syncer().sync().errors[0])  # left alone, the others go on
+            self.assertIn("can't be read", self.syncer().sync().errors[0])  # left alone, the others go on
         self.assertEqual(json.loads(path.read_text(encoding="utf-8")), preset)
         self.assertEqual(self.syncer().sync().pushed, [f"{self.NAME}: filament_flow_ratio"])
 
