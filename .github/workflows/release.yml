@@ -22,6 +22,7 @@ jobs:
     # scripts/prune.py deletes obsolete pre-release tags: a deleted tag is no release to build.
     if: github.event.deleted != true
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
       issues: read # the issue an alpha is for, and the numbers its thread names
@@ -120,6 +121,7 @@ jobs:
     needs: build
     if: github.event.deleted != true
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: write
     steps:
