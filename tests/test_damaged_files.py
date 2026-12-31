@@ -124,14 +124,65 @@ class DamagedState(Damaged):
         self.assertEqual(self.syncer().sync().created, ["SUNLU PLA Night · 500 g"])
         self.assertEqual(self.profile(self.NAME)["filament_start_gcode"], GCODE)
 
-    def test_an_edit_waits_for_a_filament_orcaslicer_has_no_profile_for(self):
+    def test_a_copy_with_other_grams_in_its_name_is_left_alone(self):
+        for grams, per_spool in ((500.0, True), (450.0, True), (500.0, False)):
+            for live in (False, True):
+                with self.subTest(grams=grams, per_spool=per_spool, live=live):
+                    self.tearDown()
+                    self.setUp()
+                    self.syncer(per_spool).sync()
+                    name = self.NAME if per_spool else "SUNLU Black"
+                    copy_name = f"SUNLU {'PLA ' if per_spool else ''}Black · 1000 g"
+                    self.edit(name, filament_start_gcode=GCODE)
+                    mine = {**self.profile(name), "name": copy_name, "filament_start_gcode": ["; copy"]}
+                    path = self.files / f"{copy_name}.json"
+                    path.write_text(json.dumps(mine), encoding="utf-8")
+                    os.utime(path, (path.stat().st_mtime + 60,) * 2)
+                    self.weigh(grams)
+                    self.state.write_bytes(b"\0")
+                    self.syncer(per_spool, rename_live=lambda old, new: True).sync(live=live)
+                    self.assertEqual(self.profile(copy_name), mine)
+                    self.assertEqual(self.profile(name)["filament_start_gcode"], GCODE)
+
+    def test_the_preset_with_the_name_it_gets_now_wins(self):
         self.syncer().sync()
         self.edit(filament_start_gcode=GCODE)
+        other = "SUNLU PLA Black #1 · 500 g"
+        (self.files / f"{other}.json").write_text(json.dumps({**self.profile(self.NAME), "name": other}))
+        self.state.write_bytes(b"\0")
+        self.assertFalse(self.syncer().sync().changed)
+        self.assertEqual(self.profile(self.NAME)["filament_start_gcode"], GCODE)
+
+    def test_a_shared_profile_whose_first_filament_is_gone_is_found(self):
+        for f in self.spoolman.data:
+            f["filament"]["extra"]["orca_profile"] = '"My PLA"'
+        self.syncer(per_spool=False).sync()
+        self.edit("My PLA", filament_start_gcode=GCODE, filament_flow_ratio=["0.91"])
+        self.spoolman.data[0]["archived"] = True
+        self.state.write_bytes(b"\0")
+        report = self.syncer(per_spool=False).sync()
+        preset = self.profile("My PLA")
+        self.assertEqual((preset["filament_start_gcode"], preset["filament_id"]), (GCODE, "SPOOLMAN_2"))
+        self.assertEqual(report.unsure, ["My PLA: Flow ratio"])
+        self.assertEqual(preset["filament_flow_ratio"], ["0.91"])
+
+    def test_loading_presets_does_not_hide_the_damage(self):
+        self.syncer().sync()
+        self.state.write_bytes(b"\0")
+        self.syncer().loaded({}, {})
+        self.assertEqual(self.state.read_bytes(), b"\0")
+
+    def test_an_edit_waits_for_a_filament_orcaslicer_has_no_profile_for(self):
+        self.syncer().sync()
+        self.edit(filament_start_gcode=GCODE, filament_flow_ratio=["0.91"])
         self.state.write_bytes(b"\0")
         syncer = self.syncer()
         syncer.catalog = Catalog([], dict)
-        self.assertEqual(len(syncer.sync().errors), 3)  # the damaged state, and a line for each spool
+        report = syncer.sync()
+        self.assertEqual(len(report.errors), 3)  # the damaged state, and a line for each spool
+        self.assertIn("Flow ratio", report.unsure[0])
         self.syncer().sync()
+        self.assertEqual(self.profile(self.NAME)["filament_flow_ratio"], ["0.91"])
         self.assertEqual(self.profile(self.NAME)["filament_start_gcode"], GCODE)
 
     def test_a_locked_state_file_still_stops_the_sync(self):
@@ -152,15 +203,28 @@ class DamagedPreset(Damaged):
                     self.assertEqual(self.syncer().sync().summary(), "Your Spoolman presets are up to date.")
 
     def test_one_with_any_content_is_left_alone(self):
+        for folder in (self.files, self.profiles):
+            for raw in (b'{"name": "a hand edit",', b"\0" * 300 + b"x", b"[]"):
+                with self.subTest(folder=folder.name, raw=raw[-5:]):
+                    self.tearDown()
+                    self.setUp()
+                    self.syncer().sync()
+                    path = (self.files if folder.name == "base" else self.profiles) / f"{self.NAME}.json"
+                    path.write_bytes(raw)
+                    errors = self.syncer().sync().errors
+                    self.assertEqual(len(errors), 1)
+                    self.assertIn(f"{path.name} can't be read", errors[0])
+                    self.assertEqual(path.read_bytes(), raw)
+
+    def test_an_empty_one_does_not_replace_a_good_copy_in_the_folder_root(self):
         self.syncer().sync()
         path = self.files / f"{self.NAME}.json"
-        for raw in (b'{"name": "a hand edit",', b"\0" * 300 + b"x", b"[]"):
-            with self.subTest(raw=raw[-5:]):
-                path.write_bytes(raw)
-                errors = self.syncer().sync().errors
-                self.assertEqual(len(errors), 1)
-                self.assertIn(f"{path.name} can't be read", errors[0])
-                self.assertEqual(path.read_bytes(), raw)
+        self.edit(filament_start_gcode=GCODE)
+        path.rename(self.profiles / path.name)
+        path.write_bytes(b"")
+        os.utime(path, (path.stat().st_mtime + 60,) * 2)
+        self.syncer().sync()
+        self.assertEqual(self.profile(self.NAME)["filament_start_gcode"], GCODE)
 
     def test_a_preset_of_the_users_is_still_called_one(self):
         self.files.mkdir(parents=True)

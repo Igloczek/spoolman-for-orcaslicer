@@ -44,7 +44,8 @@ LOST_NOTE = (
 )
 DAMAGED_NOTE = (
     "The plugin's record of the last sync (state.json) was damaged, so it was made again from your presets. "
-    "Settings you changed in OrcaSlicer stay; vendor, material and colour are the ones in Spoolman"
+    "Settings you changed in OrcaSlicer stay; vendor, material and colour are the ones in Spoolman. "
+    "If a spool got a new preset, what you changed is in its old one"
 )
 # What Spoolman's own fields always decide when it isn't known who changed a preset.
 SPOOLMANS = ("filament_type", "filament_vendor", "default_filament_colour")
@@ -236,32 +237,35 @@ class Syncer:
         """The sync state made again from the plugin's presets, after its file was damaged. What the user changed
         in a preset can't be told from what a sync wrote, so every setting without a Spoolman field counts as
         changed and stays. A synced one that differs from Spoolman stays too, and the sync names it."""
-        files: dict[str, list[tuple[Path, dict]]] = {}
-        for path in (self.folder / BASE_FOLDER).glob("*.json"):
-            saved = read_preset(path)
-            if saved and has_our_id(saved):
-                files.setdefault(saved["filament_id"], []).append((path, saved))
+        files = {path.stem: read_preset(path) for path in (self.folder / BASE_FOLDER).glob("*.json")}
+        ours = {name: saved for name, saved in files.items() if saved and has_our_id(saved)}
         state = {}
         for target in targets:
-            # Any other name is a copy the user saved.
-            named = [f for f in files.get(target.filament_id, []) if is_earlier_name_of(target, f[0].stem)]
-            if not named:
+            # Any other name is a copy the user saved. So may be one that differs in the grams only: where that
+            # leaves several, none is touched, and the spool gets a new preset.
+            same_id = [n for n, saved in ours.items() if saved["filament_id"] == target.filament_id]
+            named = [n for n in same_id if n == target.name] or [n for n in same_id if is_name_of(target, n)]
+            if not named and self.per_spool:
+                named = [n for n in same_id if is_earlier_name_of(target, n)]
+            if not named and target.key.startswith("profile:") and target.name in ours:
+                named = [target.name]  # the id of a filament that led the shared profile before
+            if len(named) != 1:
                 continue
-            path, saved = max(named, key=lambda f: f[0].stat().st_mtime)
+            name, saved = named[0], ours[named[0]]
             try:
-                built, parent = build_preset(self.catalog, target.filament, path.stem, target.filament_id, self.version)
+                built, parent = build_preset(self.catalog, target.filament, name, target.filament_id, self.version)
             except SpoolmanError:  # the sync reports it
-                built, parent = {}, None
+                built, parent = dict.fromkeys(saved), None
             state[target.key] = {
-                "name": path.stem,
+                "name": name,
                 "parent": parent,
                 "built": {
                     **{k: None for k in saved if k not in SYNCED and k not in SPOOLMANS},
                     **{k: v for k, v in built.items() if k in SYNCED},
-                    "filament_id": target.filament_id,
+                    "filament_id": saved["filament_id"],
                 },
                 "shares_with": target.shares_with,
-                "meant_for": {target.filament_id: target.meant_for},
+                "meant_for": dict.fromkeys((saved["filament_id"], target.filament_id), target.meant_for),
             }
         return state
 
@@ -622,7 +626,8 @@ class Syncer:
                 entry["sessions"][self.session]["holds"] = {
                     k: v for k, v in ours.items() if equal(k, v, imported[name][k]) and not equal(k, v, file[k])
                 }
-        self.save_state(state)
+        if not self.damaged:
+            self.save_state(state)
 
     @staticmethod
     def names(state: dict) -> set[str]:
