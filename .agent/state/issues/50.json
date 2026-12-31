@@ -7,8 +7,9 @@
   "reporter": "Igloczek",
   "affectedUsers": [],
   "owner": {
-    "name": "workflow:8dc2a07ff4b3625594071b7e5248d65f",
-    "since": "2026-12-26T12:31:30Z"
+    "name": "workflow:0ae243d1bb01538d12ede5980638a118",
+    "since": "2026-12-31T10:58:26Z",
+    "from": "workflow:8dc2a07ff4b3625594071b7e5248d65f"
   },
   "resolution": "fix",
   "problem": "scripts/release-check refuses a test build when the branch is behind main only by files in .agent/oss/.",
@@ -75,6 +76,11 @@
       "at": "2026-12-26T12:33:29Z",
       "by": "workflow:8dc2a07ff4b3625594071b7e5248d65f",
       "action": "position"
+    },
+    {
+      "at": "2026-12-31T10:58:26Z",
+      "by": "workflow:0ae243d1bb01538d12ede5980638a118",
+      "action": "claim"
     }
   ],
   "own": {
