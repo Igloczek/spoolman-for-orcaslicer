@@ -116,6 +116,14 @@ class DamagedState(Damaged):
         self.assertEqual(self.profile("Mine"), mine)
         self.assertNotEqual(self.profile(self.NAME)["filament_start_gcode"], GCODE)
 
+    def test_a_spool_renamed_since_gets_a_new_preset_and_keeps_the_old_file(self):
+        self.syncer().sync()
+        self.edit(filament_start_gcode=GCODE)
+        self.spoolman.data[0]["filament"]["name"] = "Night"
+        self.state.write_bytes(b"\0")
+        self.assertEqual(self.syncer().sync().created, ["SUNLU PLA Night · 500 g"])
+        self.assertEqual(self.profile(self.NAME)["filament_start_gcode"], GCODE)
+
     def test_an_edit_waits_for_a_filament_orcaslicer_has_no_profile_for(self):
         self.syncer().sync()
         self.edit(filament_start_gcode=GCODE)
