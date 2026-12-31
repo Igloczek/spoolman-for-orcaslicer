@@ -41,6 +41,14 @@
       "by": "workflow:8dc2a07ff4b3625594071b7e5248d65f",
       "text": "The fix is merged on main: a test build is no longer refused when the branch lacks only .agent/oss/ changes from main. The issue stays open until its closing proof is accepted.",
       "evidence": "PR #72, merged as 366f1aa, follows the rule in .agent/oss/topics/alphas.md. tests/test_release.py ReleaseCheckBehindMain.test_a_branch_behind_by_the_vendored_playbook_only_passes fails with the previous script and passes on main. The latest stable release, v0.3.0, predates the commit."
+    },
+    {
+      "at": "2026-12-31T11:00:00Z",
+      "by": "workflow:0ae243d1bb01538d12ede5980638a118",
+      "text": "Done: a test build is no longer refused when the branch lacks only .agent/oss/ changes from main. The fix is merged and in v0.3.1, so this issue of our own can close.",
+      "evidence": "PR #72, merged as 366f1aa, follows the rule in .agent/oss/topics/alphas.md. tests/test_release.py ReleaseCheckBehindMain.test_a_branch_behind_by_the_vendored_playbook_only_passes fails with the previous script and passes on main. Stable release v0.3.1 contains the commit.",
+      "newEvidence": "Stable release v0.3.1, published 2026-12-31, contains 366f1aa; the earlier position was taken when the latest stable, v0.3.0, predated it. The reproducing test was rerun: red with the previous script, green on main.",
+      "replaces": "The fix is merged on main: a test build is no longer refused when the branch lacks only .agent/oss/ changes from main. The issue stays open until its closing proof is accepted."
     }
   ],
   "flags": [],
@@ -81,6 +89,11 @@
       "at": "2026-12-31T10:58:26Z",
       "by": "workflow:0ae243d1bb01538d12ede5980638a118",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-31T11:00:00Z",
+      "by": "workflow:0ae243d1bb01538d12ede5980638a118",
+      "action": "position"
     }
   ],
   "own": {
