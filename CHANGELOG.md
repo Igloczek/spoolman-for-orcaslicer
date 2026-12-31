@@ -2,15 +2,23 @@
 
 All notable changes are documented here. This project follows Semantic Versioning.
 
-## Unreleased
+## 0.3.1 - 2026-12-31
+
+When a crash or a power loss damages the plugin's sync record, settings you changed in OrcaSlicer now stay, and one bad entry in Spoolman no longer stops the sync of your other spools.
 
 ### Fixed
 
 - **Your own settings survive a damaged sync record.** After a crash or a power loss the plugin's `state.json` could be unreadable, and the next sync quietly put settings without a Spoolman field, such as a start G-code you had changed in a plugin preset, back to the profile's. They now stay, and the sync tells you what happened.
-- **An empty preset file no longer blocks its spool.** The plugin writes a preset that a power loss left empty again. One that has content but can't be read is left alone, and the message now says that instead of calling it a preset of yours.
+- **An empty preset file no longer blocks its spool.** The plugin writes a preset that a power loss left empty again, without the settings that were only in that file. One that has content but can't be read is left alone, and the message now says that instead of calling it a preset of yours.
 - **Files are less likely to end up damaged:** the plugin makes sure each one is on the disk before it replaces the old one.
 - **One spool with an impossible remaining weight or a far too long name no longer stops the sync of all others.** The message names the spool to correct.
 - **Line breaks in a Spoolman vendor name no longer get into presets,** where a printer profile that uses the vendor in its G-code would have sent the next line to the printer. Colours are taken only when they are hex digits.
+
+**Coming from 0.2.4 or older?** Restart OrcaSlicer after the first sync and check your filament slots: spools that shared a preset now each get their own. The [0.3.0 notes](https://github.com/Igloczek/spoolman-for-orcaslicer/releases/tag/v0.3.0) list what else changed.
+
+**Coming from 0.2.2 or older?** Please also [check three settings](https://github.com/Igloczek/spoolman-for-orcaslicer/releases/tag/v0.2.3) that those versions may have turned off in Spoolman. Updating doesn't correct them.
+
+**Update:** download `spoolman_for_orcaslicer.py` below and install it in OrcaSlicer under **Plugins**, replacing the old one, then run **Sync Spoolman**. Your settings and presets stay.
 
 ## 0.3.0 - 2026-12-26
 
