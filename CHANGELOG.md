@@ -2,7 +2,9 @@
 
 All notable changes are documented here. This project follows Semantic Versioning.
 
-## Unreleased
+## 0.3.1 - 2026-12-31
+
+A crash or a power loss no longer costs you settings you changed in OrcaSlicer, and one bad entry in Spoolman no longer stops the sync of your other spools.
 
 ### Fixed
 
@@ -11,6 +13,10 @@ All notable changes are documented here. This project follows Semantic Versionin
 - **Files are less likely to end up damaged:** the plugin makes sure each one is on the disk before it replaces the old one.
 - **One spool with an impossible remaining weight or a far too long name no longer stops the sync of all others.** The message names the spool to correct.
 - **Line breaks in a Spoolman vendor name no longer get into presets,** where a printer profile that uses the vendor in its G-code would have sent the next line to the printer. Colours are taken only when they are hex digits.
+
+**Coming from 0.2.2 or older?** Please also [check three settings](https://github.com/Igloczek/spoolman-for-orcaslicer/releases/tag/v0.2.3) that those versions may have turned off in Spoolman. Updating doesn't correct them.
+
+**Update:** download `spoolman_for_orcaslicer.py` below and install it in OrcaSlicer under **Plugins**, replacing the old one, then run **Sync Spoolman**. Your settings and presets stay.
 
 ## 0.3.0 - 2026-12-26
 
