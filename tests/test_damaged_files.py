@@ -166,6 +166,21 @@ class DamagedState(Damaged):
         self.assertEqual(report.unsure, ["My PLA: Flow ratio"])
         self.assertEqual(preset["filament_flow_ratio"], ["0.91"])
 
+    def test_a_shared_profile_does_not_take_another_filaments_preset(self):
+        self.spoolman = FakeSpoolman(
+            [filament(i, "SUNLU", n, "PLA") for i, n in enumerate(("Black", "Red", "Blue"), 1)]
+        )
+        self.syncer(per_spool=False).sync()
+        self.edit("SUNLU Black", filament_start_gcode=GCODE)
+        for s in self.spoolman.data[1:]:
+            s["filament"]["extra"]["orca_profile"] = '"SUNLU Black"'
+        self.state.write_bytes(b"\0")
+        for _ in range(2):
+            self.syncer(per_spool=False).sync()
+        ids = {n: self.profile(n)["filament_id"] for n in ("SUNLU Black", "SUNLU Black #2")}
+        self.assertEqual(ids, {"SUNLU Black": "SPOOLMAN_1", "SUNLU Black #2": "SPOOLMAN_2"})
+        self.assertEqual(self.profile("SUNLU Black")["filament_start_gcode"], GCODE)
+
     def test_loading_presets_does_not_hide_the_damage(self):
         self.syncer().sync()
         self.state.write_bytes(b"\0")

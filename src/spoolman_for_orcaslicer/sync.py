@@ -248,7 +248,10 @@ class Syncer:
             if not named and self.per_spool:
                 named = [n for n in same_id if is_earlier_name_of(target, n)]
             if not named and target.key.startswith("profile:") and target.name in ours:
-                named = [target.name]  # the id of a filament that led the shared profile before
+                # The id of a filament that led the shared profile before, unless it is that filament's own preset.
+                holder = ours[target.name]["filament_id"]
+                if not any(t.filament_id == holder and is_name_of(t, target.name) for t in targets):
+                    named = [target.name]
             if len(named) != 1:
                 continue
             name, saved = named[0], ours[named[0]]
