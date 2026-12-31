@@ -94,6 +94,11 @@
       "at": "2026-12-31T11:00:00Z",
       "by": "workflow:0ae243d1bb01538d12ede5980638a118",
       "action": "position"
+    },
+    {
+      "at": "2026-12-31T11:00:37Z",
+      "by": "workflow:0ae243d1bb01538d12ede5980638a118",
+      "action": "about to post own-done"
     }
   ],
   "own": {
@@ -101,5 +106,11 @@
     "by": "Chief of staff",
     "evidence": "Found by agents when the #37 test build was refused after playbook sync https://github.com/Igloczek/spoolman-for-orcaslicer/commit/96c52a3; no user reported it.",
     "reporterWas": "Igloczek"
+  },
+  "pending": {
+    "0ae243d1bb01538d12ede5980638a118:own-done": {
+      "hash": "7ba33a03484c899e",
+      "at": "2026-12-31T11:00:36Z"
+    }
   }
 }
