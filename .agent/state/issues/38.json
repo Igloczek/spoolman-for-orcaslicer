@@ -54,6 +54,12 @@
       "by": "workflow:ecebba8996efcd06a736661a3f2f7af1",
       "text": "Accept the approach in PR #38: open Spoolman as the tab's own page instead of in a frame. Work in astranberg's own pull request, keeping their commit, cover addresses with user:password as well, and ship an alpha for the author to confirm on Windows before merging.",
       "evidence": "The test build v0.2.5-alpha.38.1 is published from the pull request's reviewed head 885779f. Its file matches a local build of that commit except for the version line, and scripts/verify passes. Three tests fail on main's code and pass here, but they check the missing frame and the restart notice, not the 500 error itself. The build has not been confirmed on Windows, so the pull request stays unmerged until astranberg tests it there."
+    },
+    {
+      "at": "2027-01-01T08:38:14Z",
+      "by": "workflow:29d71f8a4229106b900d0b872bbd613a",
+      "text": "Accept the approach in PR #38: open Spoolman as the tab's own page instead of in a frame. Work in astranberg's own pull request, keeping their commit, cover addresses with user:password as well, and ship an alpha for the author to confirm on Windows before merging.",
+      "evidence": "The test build v0.2.5-alpha.38.1 is still available and carries the change from the pull request's head 885779f. The author has not answered the test request of 2026-12-24, so the fix remains unconfirmed on Windows. The latest release, 0.3.1, still opens Spoolman in a frame. A local trial merge of the pull request with main conflicted in two files; once those were resolved, the unit tests passed on the source and on the built plugin. That does not show how the tab behaves on Windows."
     }
   ],
   "flags": [],
@@ -140,6 +146,11 @@
       "at": "2027-01-01T08:33:08Z",
       "by": "workflow:29d71f8a4229106b900d0b872bbd613a",
       "action": "claim"
+    },
+    {
+      "at": "2027-01-01T08:38:14Z",
+      "by": "workflow:29d71f8a4229106b900d0b872bbd613a",
+      "action": "position"
     }
   ],
   "pending": {
